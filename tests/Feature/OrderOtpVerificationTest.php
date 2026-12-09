@@ -49,6 +49,18 @@ final class OrderOtpVerificationTest extends TestCase
         ]);
     }
 
+    public function test_otp_is_skipped_when_disabled_in_config(): void
+    {
+        config(['security.order_otp_enabled' => false]);
+        $order = $this->createOrder(['fraud_risk_level' => 'high', 'fraud_risk_score' => 80]);
+
+        $url = app(ResolvePostOrderRedirectAction::class)($order, '127.0.0.1');
+
+        $this->assertSame(route('storefront.order-confirmed', ['order' => $order->order_number]), $url);
+        $this->assertSame(0, SmsOtp::query()->count());
+        $this->get(route('storefront.order-confirmed', ['order' => $order->order_number]))->assertOk();
+    }
+
     public function test_confirmation_page_redirects_unverified_medium_risk_order_to_verification(): void
     {
         $order = $this->createOrder(['fraud_risk_level' => 'medium']);

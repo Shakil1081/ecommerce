@@ -51,4 +51,8 @@ return [
         'secret_key' => env('RECAPTCHA_SECRET_KEY', env('GOOGLE_RECAPTCHA_SECRET_KEY')),
     ],
 
+    // SMS OTP confirmation for medium/high fraud-risk orders. Set ORDER_OTP_ENABLED=false
+    // to skip it: such orders then stay "pending" for staff to confirm manually.
+    'order_otp_enabled' => (bool) env('ORDER_OTP_ENABLED', true),
+
 ];

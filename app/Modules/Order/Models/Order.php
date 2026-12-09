@@ -207,7 +207,8 @@ class Order extends Model
      */
     public function requiresOtpVerification(): bool
     {
-        return $this->status === self::STATUS_PENDING
+        return config('security.order_otp_enabled', true)
+            && $this->status === self::STATUS_PENDING
             && $this->otp_verified_at === null
             && in_array($this->fraud_risk_level, [
                 OrderFraudRiskAssessmentDto::LEVEL_MEDIUM,
