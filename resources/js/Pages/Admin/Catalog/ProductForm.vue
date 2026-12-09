@@ -520,22 +520,26 @@ const submit = (overridePublished?: boolean) => {
   const parsedStock = parseInt(String(form.stock_quantity), 10);
   form.stock_quantity = !isNaN(parsedStock) ? Math.max(0, parsedStock) : 0;
 
+  const visitOptions = {
+    preserveScroll: true,
+    onError: (errors: Record<string, string>) => {
+      const list = Object.entries(errors).map(([field, msg]) => `<li><b>${field}</b>: ${msg}</li>`).join('');
+      Swal.fire({ icon: 'error', title: 'Product not saved', html: `<ul style="text-align:left">${list}</ul>` });
+    },
+  };
+
   const hasFiles = (form.image instanceof File) || (form.gallery_images && form.gallery_images.length > 0);
   if (isEditing && props.product) {
     if (hasFiles) {
-      form.transform((data) => ({ ...data, _method: 'put' })).post(`/admin/products/${props.product.id}`, {
-        forceFormData: true,
-      });
+      form.transform((data) => ({ ...data, _method: 'put' })).post(`/admin/products/${props.product.id}`, { ...visitOptions, forceFormData: true });
     } else {
-      form.put(`/admin/products/${props.product.id}`);
+      form.put(`/admin/products/${props.product.id}`, visitOptions);
     }
   } else {
     if (hasFiles) {
-      form.post('/admin/products', {
-        forceFormData: true,
-      });
+      form.post('/admin/products', { ...visitOptions, forceFormData: true });
     } else {
-      form.post('/admin/products');
+      form.post('/admin/products', visitOptions);
     }
   }
 };

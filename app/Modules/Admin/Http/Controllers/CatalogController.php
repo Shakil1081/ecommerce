@@ -420,7 +420,7 @@ class CatalogController extends Controller
                 $firstMedia->delete();
             }
             $product->addMediaFromRequest('image')->toMediaCollection('products');
-        } elseif (! empty($validated['image_url']) && $validated['image_url'] !== $product->getFirstMediaUrl('products')) {
+        } elseif ($this->isNewExternalImageUrl($validated['image_url'] ?? null, $product)) {
             try {
                 if ($existingMedia->isNotEmpty()) {
                     $firstMedia = $existingMedia->first();
@@ -663,5 +663,32 @@ class CatalogController extends Controller
             'Malaysia',
             'Singapore',
         ];
+    }
+
+    /**
+     * True only when the admin pasted a new absolute image URL, not one of the
+     * product's own media URLs (original or any conversion) sent back by the form.
+     */
+    private function isNewExternalImageUrl(?string $url, Product $product): bool
+    {
+        if ($url === null || $url === '' || ! filter_var($url, FILTER_VALIDATE_URL)) {
+            return false;
+        }
+
+        $path = (string) parse_url($url, PHP_URL_PATH);
+
+        foreach ($product->getMedia('products') as $media) {
+            $ownUrls = [$media->getUrl(), $media->getFullUrl()];
+            foreach (array_keys($media->generated_conversions ?? []) as $conversion) {
+                $ownUrls[] = $media->getUrl($conversion);
+            }
+            foreach ($ownUrls as $own) {
+                if ($own === $url || (string) parse_url($own, PHP_URL_PATH) === $path) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 }
