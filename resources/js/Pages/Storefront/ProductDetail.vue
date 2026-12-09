@@ -108,7 +108,7 @@ const reviewForm = useForm({
   rating: 5,
   title: '',
   review_text: '',
-  user_company_fax: '', // honeypot (ensure.human)
+  hp_trap_x7: '', // honeypot (ensure.human)
   _form_timing_token: props.timingToken ?? '',
 });
 
@@ -223,7 +223,7 @@ const funnelForm = ref({
   delivery_address: '',
   delivery_zone: 'inside_dhaka' as 'inside_dhaka' | 'dhaka_suburbs' | 'outside_dhaka',
   customer_notes: '',
-  user_company_fax: '', // Invisible honeypot field
+  hp_trap_x7: '', // Invisible honeypot field
 });
 
 const isSubmittingFunnel = ref(false);
@@ -296,7 +296,7 @@ const handleFunnelOrderSubmit = () => {
     delivery_address: funnelForm.value.delivery_address.trim(),
     delivery_zone: funnelForm.value.delivery_zone,
     customer_notes: funnelForm.value.customer_notes.trim(),
-    user_company_fax: funnelForm.value.user_company_fax,
+    hp_trap_x7: funnelForm.value.hp_trap_x7,
     _form_timing_token: props.timingToken ?? '',
   };
 
@@ -667,8 +667,8 @@ onUnmounted(() => {
             <!-- Invisible Honeypot Field -->
             <input
               type="text"
-              v-model="funnelForm.user_company_fax"
-              name="user_company_fax"
+              v-model="funnelForm.hp_trap_x7"
+              name="hp_trap_x7"
               class="visually-hidden"
               tabindex="-1"
               autocomplete="new-password"
@@ -1057,7 +1057,7 @@ onUnmounted(() => {
                       </div>
 
                       <div class="sf-honeypot" aria-hidden="true">
-                        <input v-model="reviewForm.user_company_fax" type="text" tabindex="-1" autocomplete="off">
+                        <input v-model="reviewForm.hp_trap_x7" type="text" tabindex="-1" autocomplete="off">
                       </div>
 
                       <button type="submit" class="btn btn-primary" :disabled="reviewForm.processing">

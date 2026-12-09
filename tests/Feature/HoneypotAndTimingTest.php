@@ -73,7 +73,7 @@ final class HoneypotAndTimingTest extends TestCase
     public function test_honeypot_trap_detects_bot_when_field_is_filled(): void
     {
         $payload = [
-            'user_company_fax' => 'automated_spammer_bot_12345',
+            'hp_trap_x7' => 'automated_spammer_bot_12345',
         ];
 
         $isValid = $this->guardService->validateHoneypot($payload);
@@ -86,8 +86,8 @@ final class HoneypotAndTimingTest extends TestCase
 
     public function test_honeypot_passes_when_field_is_empty_or_null(): void
     {
-        $this->assertTrue($this->guardService->validateHoneypot(['user_company_fax' => '']));
-        $this->assertTrue($this->guardService->validateHoneypot(['user_company_fax' => null]));
+        $this->assertTrue($this->guardService->validateHoneypot(['hp_trap_x7' => '']));
+        $this->assertTrue($this->guardService->validateHoneypot(['hp_trap_x7' => null]));
         $this->assertTrue($this->guardService->validateHoneypot([]));
     }
 
@@ -96,7 +96,7 @@ final class HoneypotAndTimingTest extends TestCase
         $this->expectException(BotSubmissionDetectedException::class);
 
         $this->guardService->verifyOrFail([
-            'user_company_fax' => 'spambot',
+            'hp_trap_x7' => 'spambot',
         ]);
     }
 
@@ -107,7 +107,7 @@ final class HoneypotAndTimingTest extends TestCase
         $this->expectException(BotSubmissionDetectedException::class);
 
         $this->guardService->verifyOrFail([
-            'user_company_fax' => '',
+            'hp_trap_x7' => '',
             '_form_timing_token' => $fastToken,
         ], minimumSeconds: 3.5);
     }
@@ -117,7 +117,7 @@ final class HoneypotAndTimingTest extends TestCase
         $validToken = $this->guardService->generateTimingToken(microtime(true) - 5.0);
 
         $response = $this->postJson('/test-protected-action', [
-            'user_company_fax' => 'bot_entry',
+            'hp_trap_x7' => 'bot_entry',
             '_form_timing_token' => $validToken,
         ]);
 
@@ -131,7 +131,7 @@ final class HoneypotAndTimingTest extends TestCase
         $fastToken = $this->guardService->generateTimingToken(microtime(true) - 0.8);
 
         $response = $this->postJson('/test-protected-action', [
-            'user_company_fax' => '',
+            'hp_trap_x7' => '',
             '_form_timing_token' => $fastToken,
         ]);
 
@@ -144,7 +144,7 @@ final class HoneypotAndTimingTest extends TestCase
         $humanToken = $this->guardService->generateTimingToken(microtime(true) - 4.0);
 
         $response = $this->postJson('/test-protected-action', [
-            'user_company_fax' => '',
+            'hp_trap_x7' => '',
             '_form_timing_token' => $humanToken,
         ]);
 

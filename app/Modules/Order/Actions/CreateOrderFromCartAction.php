@@ -78,7 +78,7 @@ final class CreateOrderFromCartAction
             'payment_method' => $paymentMethod,
             'ip_address' => $ipAddress,
             'device_fingerprint' => $deviceFingerprint,
-            'honeypot_value' => $customerData['honeypot_value'] ?? $customerData['user_company_fax'] ?? null,
+            'honeypot_value' => $customerData['honeypot_value'] ?? $customerData['hp_trap_x7'] ?? null,
             'timing_token' => $customerData['timing_token'] ?? $customerData['_form_timing_token'] ?? null,
             'skip_courier_lookup' => $customerData['skip_courier_lookup'] ?? false,
         ]);

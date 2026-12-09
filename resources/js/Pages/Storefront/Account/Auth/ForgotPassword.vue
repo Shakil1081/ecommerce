@@ -11,7 +11,7 @@ const props = defineProps<{
 
 const form = useForm({
   email: '',
-  user_company_fax: '',
+  hp_trap_x7: '',
   _form_timing_token: props.timingToken,
 });
 
@@ -36,7 +36,7 @@ const submit = () => form.post('/account/forgot-password');
         </div>
 
         <div class="sf-honeypot" aria-hidden="true">
-          <input v-model="form.user_company_fax" type="text" tabindex="-1" autocomplete="off">
+          <input v-model="form.hp_trap_x7" type="text" tabindex="-1" autocomplete="off">
         </div>
 
         <button type="submit" class="btn btn-primary btn-lg btn-block" :disabled="form.processing">

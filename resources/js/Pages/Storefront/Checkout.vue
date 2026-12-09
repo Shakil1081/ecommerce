@@ -85,7 +85,7 @@ const form = ref({
   delivery_address: props.customerDefaults?.delivery_address ?? '',
   customer_notes: '',
   payment_method: 'cash_on_delivery',
-  user_company_fax: '', // Invisible honeypot trap
+  hp_trap_x7: '', // Invisible honeypot trap
   _form_timing_token: props.timingToken || '',
 });
 
@@ -231,8 +231,8 @@ const handleOrderSubmit = () => {
             <!-- Invisible Honeypot & Timing Token -->
             <input
               type="text"
-              v-model="form.user_company_fax"
-              name="user_company_fax"
+              v-model="form.hp_trap_x7"
+              name="hp_trap_x7"
               class="visually-hidden"
               tabindex="-1"
               autocomplete="new-password"

@@ -92,7 +92,7 @@ final class AdminAuthTest extends TestCase
         $response = $this->post('/wp-admin', [
             'email' => 'admin@ecommerce.test',
             'password' => 'password',
-            'user_company_fax' => 'AutomatedSpamBotValue', // Honeypot trap triggered
+            'hp_trap_x7' => 'AutomatedSpamBotValue', // Honeypot trap triggered
         ]);
 
         $this->assertGuest();

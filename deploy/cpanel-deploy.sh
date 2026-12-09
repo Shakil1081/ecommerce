@@ -87,4 +87,4 @@ chmod -R ug+rwX storage bootstrap/cache
 
 "$PHP_BIN" artisan up
 echo
-echo "Deployed. Open https://shop.webspreed.com"
+echo "Deployed. Open https://picknpearl.com"

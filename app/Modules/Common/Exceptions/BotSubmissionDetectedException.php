@@ -8,7 +8,7 @@ use Illuminate\Validation\ValidationException;
 
 final class BotSubmissionDetectedException extends ValidationException
 {
-    public static function honeypotTriggered(string $field = 'user_company_fax'): self
+    public static function honeypotTriggered(string $field = 'hp_trap_x7'): self
     {
         return self::withMessages([
             'bot_protection' => ["Automated bot submission detected via honeypot trap [{$field}]."],

@@ -135,7 +135,7 @@ final class DirectOrderTest extends TestCase
             'customer_phone' => '01711223344',
             'delivery_address' => 'Dhaka City',
             'delivery_zone' => 'inside_dhaka',
-            'user_company_fax' => 'spambot_value',
+            'hp_trap_x7' => 'spambot_value',
         ]);
 
         $response->assertStatus(422);

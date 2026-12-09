@@ -15,7 +15,7 @@ const form = useForm({
   phone: '',
   password: '',
   password_confirmation: '',
-  user_company_fax: '', // honeypot (ensure.human)
+  hp_trap_x7: '', // honeypot (ensure.human)
   _form_timing_token: props.timingToken,
 });
 
@@ -69,8 +69,8 @@ const submit = () => {
         </div>
 
         <div class="sf-honeypot" aria-hidden="true">
-          <label for="user_company_fax">Company fax</label>
-          <input id="user_company_fax" v-model="form.user_company_fax" type="text" tabindex="-1" autocomplete="off">
+          <label for="hp_trap_x7">Company fax</label>
+          <input id="hp_trap_x7" v-model="form.hp_trap_x7" type="text" tabindex="-1" autocomplete="off">
         </div>
 
         <button type="submit" class="btn btn-primary btn-lg btn-block" :disabled="form.processing">

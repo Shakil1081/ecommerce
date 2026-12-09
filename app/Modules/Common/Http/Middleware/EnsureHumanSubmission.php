@@ -29,7 +29,7 @@ final class EnsureHumanSubmission
         $result = $this->guardService->inspect($request, (float) $minSeconds, $honeypotField);
 
         if ($result['is_bot']) {
-            if ($request->wantsJson() || $request->ajax()) {
+            if (! $request->header('X-Inertia') && ($request->wantsJson() || $request->ajax())) {
                 return response()->json([
                     'message' => 'Automated bot activity detected.',
                     'errors' => [

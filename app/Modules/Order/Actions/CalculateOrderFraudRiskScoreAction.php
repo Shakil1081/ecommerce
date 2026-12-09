@@ -35,7 +35,7 @@ final class CalculateOrderFraudRiskScoreAction
      *     device_fingerprint?: ?string,
      *     honeypot_field?: ?string,
      *     honeypot_value?: ?string,
-     *     user_company_fax?: ?string,
+     *     hp_trap_x7?: ?string,
      *     timing_token?: ?string,
      *     _form_timing_token?: ?string,
      *     skip_courier_lookup?: bool

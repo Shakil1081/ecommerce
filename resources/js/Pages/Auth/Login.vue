@@ -21,7 +21,7 @@ const form = useForm({
   email: '',
   password: '',
   remember: false,
-  user_company_fax: '', // Invisible Honeypot trap
+  hp_trap_x7: '', // Invisible Honeypot trap
   _form_timing_token: props.timingToken || '',
   'g-recaptcha-response': '',
   captcha_token: '',
@@ -202,9 +202,9 @@ const submit = async () => {
       <form class="login-form" @submit.prevent="submit">
         <!-- Invisible honeypot + timing token (bot protection) -->
         <input
-          v-model="form.user_company_fax"
+          v-model="form.hp_trap_x7"
           type="text"
-          name="user_company_fax"
+          name="hp_trap_x7"
           class="invisible-honeypot"
           tabindex="-1"
           autocomplete="off"

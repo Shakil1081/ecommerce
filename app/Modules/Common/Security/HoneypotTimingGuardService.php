@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 final class HoneypotTimingGuardService
 {
-    public const DEFAULT_HONEYPOT_FIELD = 'user_company_fax';
+    public const DEFAULT_HONEYPOT_FIELD = 'hp_trap_x7';
 
     public const DEFAULT_TIMING_FIELD = '_form_timing_token';
 

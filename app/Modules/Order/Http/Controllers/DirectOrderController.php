@@ -45,7 +45,7 @@ final class DirectOrderController extends Controller
             'delivery_address' => ['required', 'string', 'min:5', 'max:500'],
             'delivery_zone' => ['required', 'string', 'in:inside_dhaka,dhaka_suburbs,outside_dhaka'],
             'customer_notes' => ['nullable', 'string', 'max:500'],
-            'user_company_fax' => ['nullable', 'string', 'max:100'], // Invisible honeypot field
+            'hp_trap_x7' => ['nullable', 'string', 'max:100'], // Invisible honeypot field
             '_timing_token' => ['nullable', 'string', 'max:255'],
         ], [
             'customer_name.required' => 'অনুগ্রহ করে আপনার নাম লিখুন।',
@@ -96,7 +96,7 @@ final class DirectOrderController extends Controller
             'payment_method' => 'cash_on_delivery',
             'ip_address' => $request->ip(),
             'device_fingerprint' => $request->header('X-Device-Fingerprint'),
-            'honeypot_value' => $request->input('user_company_fax'),
+            'honeypot_value' => $request->input('hp_trap_x7'),
             'timing_token' => $request->input('_timing_token'),
             'skip_courier_lookup' => app()->environment('testing', 'local'),
         ]);

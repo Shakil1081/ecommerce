@@ -1,30 +1,30 @@
 # Deploying Pick & Pearl
 
-## cPanel: shop.webspreed.com
+## cPanel: picknpearl.com
 
 The host has SSH but no Node.js. JS/CSS are built on your PC and **committed to git** in `public/build`, so the server gets them with `git pull`. SSR is off (`INERTIA_SSR_ENABLED=false`).
 
 ### One-time setup in cPanel
 
-1. **MultiPHP Manager**: set `shop.webspreed.com` to **PHP 8.2 or 8.3**. In **Select PHP Version › Extensions**, enable `bcmath`, `intl`, `gd`, `mbstring`, `pdo_mysql`, `zip` and `fileinfo`.
+1. **MultiPHP Manager**: set `picknpearl.com` to **PHP 8.2 or 8.3**. In **Select PHP Version › Extensions**, enable `bcmath`, `intl`, `gd`, `mbstring`, `pdo_mysql`, `zip` and `fileinfo`.
 2. **MySQL Databases**: create a database and a user. Add the user to the database with **All Privileges**, and note the full names (they start with your cPanel username).
-3. **SSL/TLS Status**: run AutoSSL so `https://shop.webspreed.com` has a certificate.
+3. **SSL/TLS Status**: run AutoSSL so `https://picknpearl.com` has a certificate.
 4. **SSH / Terminal**: clone the code *outside* `public_html`:
    ```bash
    cd ~
-   git clone https://github.com/Shakil1081/ecommerce.git shop.webspreed.com
+   git clone https://github.com/Shakil1081/ecommerce.git picknpearl.com
    ```
    If the repository is private, use a GitHub deploy key or a personal access token.
-5. **Domains** (or Subdomains): set the **Document Root** of `shop.webspreed.com` to `shop.webspreed.com/public`. Only `public/` may be reachable from the web; `.env` and the code must not be.
+5. **Domains** (or Subdomains): set the **Document Root** of `picknpearl.com` to `picknpearl.com/public`. Only `public/` may be reachable from the web; `.env` and the code must not be.
 6. **Create the `.env` file** on the server:
    ```bash
-   cd ~/shop.webspreed.com
+   cd ~/picknpearl.com
    cp deploy/.env.cpanel.example .env
    nano .env        # fill in DB_DATABASE, DB_USERNAME, DB_PASSWORD
    ```
 7. **Cron Jobs**: add one entry that runs every minute. Use the PHP path the deploy script prints:
    ```
-   * * * * * cd ~/shop.webspreed.com && /opt/cpanel/ea-php83/root/usr/bin/php artisan schedule:run >> /dev/null 2>&1
+   * * * * * cd ~/picknpearl.com && /opt/cpanel/ea-php83/root/usr/bin/php artisan schedule:run >> /dev/null 2>&1
    ```
 
 ### Every deploy
@@ -36,7 +36,7 @@ The host has SSH but no Node.js. JS/CSS are built on your PC and **committed to 
    ```
 2. **On the server (SSH)**:
    ```bash
-   cd ~/shop.webspreed.com
+   cd ~/picknpearl.com
    git pull origin main
    bash deploy/cpanel-deploy.sh --first   # first deploy only: app key, seed data, storage link
    bash deploy/cpanel-deploy.sh           # later deploys

@@ -1,7 +1,7 @@
 PICK & PEARL - ADMIN LOGIN
 =========================
 
-Admin login page:   /wp-admin     (for example https://shop.webspreed.com/wp-admin)
+Admin login page:   /wp-admin     (for example https://picknpearl.com/wp-admin)
 Customer login:     /account/login (storefront customers, different page)
 
 Default Super Admin (created by `php artisan db:seed`, see database/seeders/DatabaseSeeder.php)

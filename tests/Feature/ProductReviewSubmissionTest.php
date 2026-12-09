@@ -101,7 +101,7 @@ final class ProductReviewSubmissionTest extends TestCase
     {
         $this->post('/products/'.$this->product->slug.'/reviews', $this->reviewPayload([
             'customer_name' => 'Bot',
-            'user_company_fax' => 'spam',
+            'hp_trap_x7' => 'spam',
         ]))->assertSessionHasErrors('bot_protection');
 
         $this->assertSame(0, ProductReview::query()->count());
@@ -141,7 +141,7 @@ final class ProductReviewSubmissionTest extends TestCase
             'rating' => 5,
             'title' => 'Love it',
             'review_text' => 'Excellent stitching and the colour is exactly as shown.',
-            'user_company_fax' => '',
+            'hp_trap_x7' => '',
             '_form_timing_token' => $this->humanTimingToken(),
         ], $overrides);
     }

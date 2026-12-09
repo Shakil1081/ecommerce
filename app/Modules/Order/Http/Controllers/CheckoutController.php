@@ -95,7 +95,7 @@ final class CheckoutController extends Controller
             'delivery_address' => ['required', 'string', 'min:5', 'max:500'],
             'customer_notes' => ['nullable', 'string', 'max:500'],
             'payment_method' => ['required', 'string', 'in:cash_on_delivery,bkash,nagad,sslcommerz'],
-            'user_company_fax' => ['nullable', 'string', 'max:100'],
+            'hp_trap_x7' => ['nullable', 'string', 'max:100'],
             '_form_timing_token' => ['nullable', 'string', 'max:500'],
         ], [
             'customer_name.required' => 'অনুগ্রহ করে আপনার নাম লিখুন।',
@@ -182,7 +182,7 @@ final class CheckoutController extends Controller
                 'delivery_address' => $validated['delivery_address'],
                 'customer_notes' => $validated['customer_notes'] ?? null,
                 'payment_method' => $validated['payment_method'],
-                'honeypot_value' => $request->input('user_company_fax'),
+                'honeypot_value' => $request->input('hp_trap_x7'),
                 'timing_token' => $request->input('_form_timing_token'),
                 'ip_address' => $request->ip(),
                 'device_fingerprint' => $request->header('X-Device-Fingerprint'),

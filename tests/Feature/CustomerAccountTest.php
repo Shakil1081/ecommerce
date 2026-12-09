@@ -33,7 +33,7 @@ final class CustomerAccountTest extends TestCase
             'phone' => '+880 1812-345678',
             'password' => 'secret-pass-1',
             'password_confirmation' => 'secret-pass-1',
-            'user_company_fax' => '',
+            'hp_trap_x7' => '',
             '_form_timing_token' => $this->humanTimingToken(),
         ])->assertRedirect('/account');
 

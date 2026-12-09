@@ -133,7 +133,7 @@ final class FraudRiskScoreTest extends TestCase
             'customer_name' => 'Bot Spammer',
             'customer_phone' => '01712398765',
             'delivery_address' => 'Road 1, Dhaka',
-            'user_company_fax' => 'Automated Spambot Value',
+            'hp_trap_x7' => 'Automated Spambot Value',
             'skip_courier_lookup' => true,
         ]);
 
@@ -257,7 +257,7 @@ final class FraudRiskScoreTest extends TestCase
                     'division_id' => $this->division->id,
                     'district_id' => $this->district->id,
                     'delivery_address' => 'Dhaka',
-                    'user_company_fax' => 'bot_trap_value',
+                    'hp_trap_x7' => 'bot_trap_value',
                     'skip_courier_lookup' => true,
                 ],
                 user: $this->user
