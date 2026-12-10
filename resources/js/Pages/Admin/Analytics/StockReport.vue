@@ -1,0 +1,546 @@
+<script setup lang="ts">
+import { computed, reactive } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import AdminLayout from '@/Layouts/AdminLayout.vue';
+
+type StockStatus = 'ok' | 'low' | 'out';
+
+interface StockRow {
+  variant_id: number;
+  product_id: string;
+  product_name: string;
+  variant_label: string;
+  sku: string | null;
+  category_name: string | null;
+  brand_name: string | null;
+  physical_qty: number;
+  reserved_qty: number;
+  available_qty: number;
+  low_stock_threshold: number;
+  stock_status: StockStatus;
+  purchase_cost_bdt: string;
+  selling_price_bdt: string;
+  cost_value_bdt: string;
+  retail_value_bdt: string;
+}
+
+interface PaginationLink {
+  url: string | null;
+  label: string;
+  active: boolean;
+}
+
+interface PaginatedRows {
+  data: StockRow[];
+  total: number;
+  from: number | null;
+  to: number | null;
+  links: PaginationLink[];
+}
+
+interface Summary {
+  variants: number;
+  physical_units: number;
+  available_units: number;
+  low_count: number;
+  out_count: number;
+  cost_value_bdt: string;
+  retail_value_bdt: string;
+}
+
+interface Filters {
+  search: string | null;
+  status: 'all' | StockStatus;
+  category_id: number | null;
+  brand_id: number | null;
+  warehouse_id: number | null;
+}
+
+interface Option {
+  id: number;
+  name: string;
+  code?: string;
+}
+
+const props = defineProps<{
+  rows: PaginatedRows;
+  summary: Summary;
+  filters: Filters;
+  categories: Option[];
+  brands: Option[];
+  warehouses: Option[];
+}>();
+
+const form = reactive({
+  search: props.filters.search ?? '',
+  status: props.filters.status,
+  category_id: props.filters.category_id ?? '',
+  brand_id: props.filters.brand_id ?? '',
+  warehouse_id: props.filters.warehouse_id ?? '',
+});
+
+const queryParams = computed<Record<string, string>>(() => {
+  const params: Record<string, string> = {};
+  if (form.search.trim() !== '') params.search = form.search.trim();
+  if (form.status !== 'all') params.status = form.status;
+  if (form.category_id !== '') params.category_id = String(form.category_id);
+  if (form.brand_id !== '') params.brand_id = String(form.brand_id);
+  if (form.warehouse_id !== '') params.warehouse_id = String(form.warehouse_id);
+  return params;
+});
+
+const exportUrl = computed(() => {
+  const qs = new URLSearchParams(queryParams.value).toString();
+  return `/admin/analytics/stock-report/export${qs ? `?${qs}` : ''}`;
+});
+
+const applyFilters = () => {
+  router.get('/admin/analytics/stock-report', queryParams.value, { preserveState: true, preserveScroll: true });
+};
+
+const setStatus = (status: Filters['status']) => {
+  form.status = status;
+  applyFilters();
+};
+
+const resetFilters = () => {
+  form.search = '';
+  form.status = 'all';
+  form.category_id = '';
+  form.brand_id = '';
+  form.warehouse_id = '';
+  applyFilters();
+};
+
+const money = (value: string): string => {
+  const [whole, fraction = '00'] = value.split('.');
+  const negative = whole.startsWith('-');
+  const digits = negative ? whole.slice(1) : whole;
+  // South Asian grouping: 12,34,567
+  const last3 = digits.slice(-3);
+  const rest = digits.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+  const grouped = rest ? `${rest},${last3}` : last3;
+  return `৳${negative ? '-' : ''}${grouped}.${fraction.padEnd(2, '0').slice(0, 2)}`;
+};
+
+const units = (n: number): string => n.toLocaleString('en-IN');
+
+const statusLabel: Record<StockStatus, string> = {
+  ok: 'In stock',
+  low: 'Low stock',
+  out: 'Out of stock',
+};
+</script>
+
+<template>
+  <AdminLayout title="Stock Report">
+    <Head title="Stock Report" />
+
+    <div class="stock-report">
+      <header class="page-head">
+        <div>
+          <h1>Stock Report</h1>
+          <p>Current stock for every product variant, with value at cost and at selling price.</p>
+        </div>
+        <a :href="exportUrl" class="btn-export">⬇ Export CSV</a>
+      </header>
+
+      <section class="summary-grid">
+        <div class="stat">
+          <span class="stat-label">Variants</span>
+          <strong class="stat-value">{{ units(summary.variants) }}</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Units on hand</span>
+          <strong class="stat-value">{{ units(summary.physical_units) }}</strong>
+          <span class="stat-sub">{{ units(summary.available_units) }} available to sell</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Stock value (cost)</span>
+          <strong class="stat-value">{{ money(summary.cost_value_bdt) }}</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Stock value (selling price)</span>
+          <strong class="stat-value">{{ money(summary.retail_value_bdt) }}</strong>
+        </div>
+        <button type="button" class="stat stat-click is-low" @click="setStatus('low')">
+          <span class="stat-label">Low stock</span>
+          <strong class="stat-value">{{ units(summary.low_count) }}</strong>
+        </button>
+        <button type="button" class="stat stat-click is-out" @click="setStatus('out')">
+          <span class="stat-label">Out of stock</span>
+          <strong class="stat-value">{{ units(summary.out_count) }}</strong>
+        </button>
+      </section>
+
+      <section class="filters">
+        <input
+          v-model="form.search"
+          type="search"
+          class="input search"
+          placeholder="Search product, SKU or barcode…"
+          @keyup.enter="applyFilters"
+        >
+        <select v-model="form.status" class="input" @change="applyFilters">
+          <option value="all">All stock levels</option>
+          <option value="ok">In stock</option>
+          <option value="low">Low stock</option>
+          <option value="out">Out of stock</option>
+        </select>
+        <select v-model="form.category_id" class="input" @change="applyFilters">
+          <option value="">All categories</option>
+          <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+        </select>
+        <select v-model="form.brand_id" class="input" @change="applyFilters">
+          <option value="">All brands</option>
+          <option v-for="b in brands" :key="b.id" :value="b.id">{{ b.name }}</option>
+        </select>
+        <select v-model="form.warehouse_id" class="input" @change="applyFilters">
+          <option value="">All warehouses</option>
+          <option v-for="w in warehouses" :key="w.id" :value="w.id">{{ w.name }}</option>
+        </select>
+        <button type="button" class="btn-apply" @click="applyFilters">Search</button>
+        <button type="button" class="btn-reset" @click="resetFilters">Reset</button>
+      </section>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>SKU</th>
+                <th>Category / Brand</th>
+                <th class="num">On hand</th>
+                <th class="num">Reserved</th>
+                <th class="num">Available</th>
+                <th>Status</th>
+                <th class="num">Unit cost</th>
+                <th class="num">Value (cost)</th>
+                <th class="num">Value (price)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in rows.data" :key="row.variant_id">
+                <td>
+                  <Link :href="`/admin/products/${row.product_id}/edit`" class="product-link">{{ row.product_name }}</Link>
+                  <span class="variant">{{ row.variant_label }}</span>
+                </td>
+                <td class="mono">{{ row.sku || '—' }}</td>
+                <td>
+                  {{ row.category_name || '—' }}
+                  <span class="variant">{{ row.brand_name || 'No brand' }}</span>
+                </td>
+                <td class="num">{{ units(row.physical_qty) }}</td>
+                <td class="num">{{ units(row.reserved_qty) }}</td>
+                <td class="num strong">{{ units(row.available_qty) }}</td>
+                <td>
+                  <span class="pill" :class="`pill-${row.stock_status}`">{{ statusLabel[row.stock_status] }}</span>
+                  <span v-if="row.stock_status !== 'out'" class="variant">alert at {{ row.low_stock_threshold }}</span>
+                </td>
+                <td class="num">{{ money(row.purchase_cost_bdt) }}</td>
+                <td class="num">{{ money(row.cost_value_bdt) }}</td>
+                <td class="num">{{ money(row.retail_value_bdt) }}</td>
+              </tr>
+              <tr v-if="rows.data.length === 0">
+                <td colspan="10" class="empty">No products match these filters.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div v-if="rows.links.length > 3" class="pagination">
+          <span>Showing {{ rows.from || 0 }}–{{ rows.to || 0 }} of {{ rows.total }}</span>
+          <div class="pages">
+            <template v-for="(link, i) in rows.links" :key="i">
+              <Link v-if="link.url" :href="link.url" class="page" :class="{ active: link.active }" preserve-scroll v-html="link.label" />
+              <span v-else class="page disabled" v-html="link.label" />
+            </template>
+          </div>
+        </div>
+      </div>
+    </div>
+  </AdminLayout>
+</template>
+
+<style lang="scss" scoped>
+.stock-report {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+
+  h1 {
+    margin: 0 0 4px;
+    font-size: 24px;
+    color: $color-neutral-900;
+  }
+
+  p {
+    margin: 0;
+    color: $color-neutral-500;
+    font-size: 14px;
+  }
+}
+
+.btn-export {
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: $color-primary-600;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    background: $color-primary-700;
+  }
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid $color-neutral-200;
+  border-radius: 12px;
+  text-align: left;
+  font: inherit;
+
+  .stat-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: $color-neutral-500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .stat-value {
+    font-size: 22px;
+    color: $color-neutral-900;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat-sub {
+    font-size: 12px;
+    color: $color-neutral-500;
+  }
+
+  &.stat-click {
+    cursor: pointer;
+
+    &:hover {
+      border-color: $color-neutral-400;
+    }
+  }
+
+  &.is-low .stat-value {
+    color: #b45309;
+  }
+
+  &.is-out .stat-value {
+    color: #b91c1c;
+  }
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px;
+  background: #ffffff;
+  border: 1px solid $color-neutral-200;
+  border-radius: 12px;
+
+  .input {
+    padding: 9px 12px;
+    border: 1px solid $color-neutral-300;
+    border-radius: 8px;
+    font-size: 14px;
+    background: #ffffff;
+    color: $color-neutral-900;
+    min-width: 0;
+
+    &:focus {
+      outline: none;
+      border-color: $color-primary-500;
+    }
+  }
+
+  .search {
+    flex: 1 1 240px;
+  }
+
+  .btn-apply,
+  .btn-reset {
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .btn-apply {
+    background: $color-neutral-800;
+    color: #ffffff;
+    border: none;
+  }
+
+  .btn-reset {
+    background: #ffffff;
+    color: $color-neutral-700;
+    border: 1px solid $color-neutral-300;
+  }
+}
+
+.table-card {
+  background: #ffffff;
+  border: 1px solid $color-neutral-200;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th {
+    text-align: left;
+    padding: 12px 14px;
+    background: $color-neutral-50;
+    color: $color-neutral-600;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid $color-neutral-200;
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 12px 14px;
+    border-bottom: 1px solid $color-neutral-100;
+    color: $color-neutral-800;
+    vertical-align: top;
+  }
+
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .strong {
+    font-weight: 700;
+  }
+
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .variant {
+    display: block;
+    font-size: 12px;
+    color: $color-neutral-500;
+    margin-top: 2px;
+  }
+
+  .product-link {
+    font-weight: 600;
+    color: $color-neutral-900;
+    text-decoration: none;
+
+    &:hover {
+      color: $color-primary-600;
+      text-decoration: underline;
+    }
+  }
+
+  .empty {
+    text-align: center;
+    padding: 40px;
+    color: $color-neutral-500;
+  }
+}
+
+.pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+
+  &.pill-ok {
+    background: #dcfce7;
+    color: #166534;
+  }
+
+  &.pill-low {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  &.pill-out {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+}
+
+.pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  color: $color-neutral-600;
+
+  .pages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .page {
+    padding: 6px 10px;
+    border: 1px solid $color-neutral-200;
+    border-radius: 6px;
+    color: $color-neutral-700;
+    text-decoration: none;
+
+    &.active {
+      background: $color-primary-600;
+      border-color: $color-primary-600;
+      color: #ffffff;
+    }
+
+    &.disabled {
+      opacity: 0.4;
+    }
+  }
+}
+</style>

@@ -19,6 +19,7 @@ use App\Modules\Admin\Http\Controllers\ProcurementController;
 use App\Modules\Admin\Http\Controllers\ProductReviewAdminController;
 use App\Modules\Admin\Http\Controllers\RoleController;
 use App\Modules\Admin\Http\Controllers\StaffUserController;
+use App\Modules\Admin\Http\Controllers\StockReportAdminController;
 use App\Modules\Admin\Http\Controllers\StorePageAdminController;
 use App\Modules\Admin\Http\Controllers\SystemInfoController;
 use App\Modules\Admin\Http\Controllers\TaxComplianceAdminController;
@@ -416,6 +417,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'staff'])->group(fun
     // Executive Trading Profit & Loss (P&L) Analytics
     Route::prefix('analytics')->name('analytics.')->group(function () {
         Route::get('/trading-pnl', [TradingPnLAdminController::class, 'index'])->middleware('permission:analytics.view')->name('pnl');
+        Route::get('/stock-report', [StockReportAdminController::class, 'index'])->middleware('permission:inventory.view')->name('stock-report');
+        Route::get('/stock-report/export', [StockReportAdminController::class, 'export'])->middleware('permission:inventory.view')->name('stock-report.export');
     });
 
     // Immutable Enterprise Audit Trail

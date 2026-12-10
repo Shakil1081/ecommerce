@@ -101,6 +101,7 @@ const menuGroups: MenuGroup[] = [
     icon: '📈',
     items: [
       { title: 'Profit & Loss', href: '/admin/analytics/trading-pnl', icon: '💹' },
+      { title: 'Stock Report', href: '/admin/analytics/stock-report', icon: '📦' },
       { title: 'Activity Log', href: '/admin/audit-logs', icon: '📋' },
     ],
   },
