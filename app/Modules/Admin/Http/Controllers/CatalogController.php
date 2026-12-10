@@ -12,6 +12,7 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Inventory\Models\InventoryStock;
 use App\Modules\Inventory\Models\Warehouse;
+use App\Modules\Inventory\Services\StockMovementContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -626,19 +627,21 @@ class CatalogController extends Controller
      */
     private function syncVariantStock(ProductVariant $variant, int $quantity): void
     {
-        $primaryWarehouse = $this->getOrCreatePrimaryWarehouse();
+        app(StockMovementContext::class)->run('stock_set', function () use ($variant, $quantity) {
+            $primaryWarehouse = $this->getOrCreatePrimaryWarehouse();
 
-        InventoryStock::updateOrCreate(
-            [
+            // The form shows AVAILABLE stock, so on hand = typed amount + units still reserved
+            // for pending orders. Reservations are kept so those orders cannot be oversold.
+            $stock = InventoryStock::query()->firstOrNew([
                 'warehouse_id' => $primaryWarehouse->id,
                 'product_variant_id' => $variant->id,
-            ],
-            [
-                'physical_quantity' => max(0, $quantity),
-                'reserved_quantity' => 0,
-                'bin_location' => 'MAIN-01',
-            ]
-        );
+            ]);
+            $reserved = (int) ($stock->reserved_quantity ?? 0);
+            $stock->reserved_quantity = $reserved;
+            $stock->physical_quantity = max(0, $quantity) + $reserved;
+            $stock->bin_location ??= 'MAIN-01';
+            $stock->save();
+        }, null, null, 'Stock quantity set on the product form');
     }
 
     /**

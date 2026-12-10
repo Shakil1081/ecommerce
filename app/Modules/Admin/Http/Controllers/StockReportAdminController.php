@@ -55,7 +55,7 @@ class StockReportAdminController extends Controller
             fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows Bangla text correctly
             fputcsv($out, [
                 'Product', 'Variant', 'SKU', 'Category', 'Brand',
-                'Physical Qty', 'Reserved Qty', 'Available Qty', 'Low Stock Threshold', 'Status',
+                'In Store (On Hand)', 'Reserved', 'Available', 'On Open Orders', 'With Courier', 'Delivered', 'Returned', 'Low Stock Threshold', 'Status',
                 'Unit Cost (BDT)', 'Unit Price (BDT)', 'Stock Value at Cost (BDT)', 'Stock Value at Price (BDT)',
             ]);
 
@@ -70,6 +70,10 @@ class StockReportAdminController extends Controller
                     $row['physical_qty'],
                     $row['reserved_qty'],
                     $row['available_qty'],
+                    $row['on_order_qty'],
+                    $row['with_courier_qty'],
+                    $row['delivered_qty'],
+                    $row['returned_qty'],
                     $row['low_stock_threshold'],
                     $row['stock_status'],
                     $row['purchase_cost_bdt'],
@@ -130,6 +134,10 @@ class StockReportAdminController extends Controller
             'physical_qty' => $physical,
             'reserved_qty' => (int) $row->reserved_qty,
             'available_qty' => (int) $row->available_qty,
+            'on_order_qty' => (int) $row->on_order_qty,
+            'with_courier_qty' => (int) $row->with_courier_qty,
+            'delivered_qty' => (int) $row->delivered_qty,
+            'returned_qty' => (int) $row->returned_qty,
             'low_stock_threshold' => (int) $row->low_stock_threshold,
             'stock_status' => $row->stock_status,
             'purchase_cost_bdt' => bcadd($cost, '0', 2),

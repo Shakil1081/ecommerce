@@ -19,6 +19,7 @@ use App\Modules\Admin\Http\Controllers\ProcurementController;
 use App\Modules\Admin\Http\Controllers\ProductReviewAdminController;
 use App\Modules\Admin\Http\Controllers\RoleController;
 use App\Modules\Admin\Http\Controllers\StaffUserController;
+use App\Modules\Admin\Http\Controllers\StockMovementAdminController;
 use App\Modules\Admin\Http\Controllers\StockReportAdminController;
 use App\Modules\Admin\Http\Controllers\StorePageAdminController;
 use App\Modules\Admin\Http\Controllers\SystemInfoController;
@@ -420,6 +421,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'staff'])->group(fun
         Route::get('/trading-pnl', [TradingPnLAdminController::class, 'index'])->middleware('permission:analytics.view')->name('pnl');
         Route::get('/stock-report', [StockReportAdminController::class, 'index'])->middleware('permission:inventory.view')->name('stock-report');
         Route::get('/stock-report/export', [StockReportAdminController::class, 'export'])->middleware('permission:inventory.view')->name('stock-report.export');
+        Route::get('/stock-movements', [StockMovementAdminController::class, 'index'])->middleware('permission:inventory.view')->name('stock-movements');
+        Route::get('/stock-movements/export', [StockMovementAdminController::class, 'export'])->middleware('permission:inventory.view')->name('stock-movements.export');
     });
 
     // Immutable Enterprise Audit Trail

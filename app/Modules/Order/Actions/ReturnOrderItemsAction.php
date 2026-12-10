@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Inventory\Models\InventoryStock;
 use App\Modules\Inventory\Models\StockReservation;
 use App\Modules\Inventory\Models\Warehouse;
+use App\Modules\Inventory\Services\StockMovementContext;
 use App\Modules\Order\Models\Order;
 use App\Modules\Order\Models\OrderItem;
 use App\Modules\Order\Models\OrderStatusHistory;
@@ -40,72 +41,75 @@ final class ReturnOrderItemsAction
      */
     public function __invoke(Order $order, array $quantities, ?User $user = null, ?string $reason = null): array
     {
-        return DB::transaction(function () use ($order, $quantities, $user, $reason): array {
-            /** @var Order $order */
-            $order = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+        return app(StockMovementContext::class)->run('returned', function () use ($order, $quantities, $user, $reason) {
+            return DB::transaction(function () use ($order, $quantities, $user, $reason): array {
+                /** @var Order $order */
+                $order = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
-            if (! in_array($order->status, self::RETURNABLE_STATUSES, true)) {
-                throw ValidationException::withMessages([
-                    'items' => "Order {$order->order_number} is {$order->status}. Only shipped or delivered orders can be returned; cancel unshipped orders instead.",
-                ]);
-            }
-
-            $items = OrderItem::query()->where('order_id', $order->id)->lockForUpdate()->get()->keyBy('id');
-            $unitsReturned = 0;
-            $lines = [];
-
-            foreach ($quantities as $itemId => $qty) {
-                $qty = (int) $qty;
-                if ($qty <= 0) {
-                    continue;
-                }
-
-                /** @var OrderItem|null $item */
-                $item = $items->get((int) $itemId);
-                if ($item === null) {
-                    throw ValidationException::withMessages(['items' => 'One of the selected items does not belong to this order.']);
-                }
-
-                $remaining = $item->quantity - $item->returned_quantity;
-                if ($qty > $remaining) {
+                if (! in_array($order->status, self::RETURNABLE_STATUSES, true)) {
                     throw ValidationException::withMessages([
-                        'items' => "{$item->product_name} ({$item->sku}): only {$remaining} unit(s) left to return.",
+                        'items' => "Order {$order->order_number} is {$order->status}. Only shipped or delivered orders can be returned; cancel unshipped orders instead.",
                     ]);
                 }
 
-                $this->restock($order, $item, $qty);
+                $items = OrderItem::query()->where('order_id', $order->id)->lockForUpdate()->get()->keyBy('id');
+                $unitsReturned = 0;
+                $lines = [];
 
-                $item->returned_quantity += $qty;
-                $item->save();
+                foreach ($quantities as $itemId => $qty) {
+                    $qty = (int) $qty;
+                    if ($qty <= 0) {
+                        continue;
+                    }
 
-                $unitsReturned += $qty;
-                $lines[] = ['sku' => $item->sku, 'quantity' => $qty];
-            }
+                    /** @var OrderItem|null $item */
+                    $item = $items->get((int) $itemId);
+                    if ($item === null) {
+                        throw ValidationException::withMessages(['items' => 'One of the selected items does not belong to this order.']);
+                    }
 
-            if ($unitsReturned === 0) {
-                throw ValidationException::withMessages(['items' => 'Choose at least one unit to return.']);
-            }
+                    $remaining = $item->quantity - $item->returned_quantity;
+                    if ($qty > $remaining) {
+                        throw ValidationException::withMessages([
+                            'items' => "{$item->product_name} ({$item->sku}): only {$remaining} unit(s) left to return.",
+                        ]);
+                    }
 
-            $fullyReturned = $items->every(fn (OrderItem $i): bool => $i->returned_quantity >= $i->quantity);
-            $note = trim(($reason ? $reason.' — ' : '').$this->describe($lines));
+                    $this->restock($order, $item, $qty);
 
-            if ($fullyReturned) {
-                $this->closeReservations($order);
-                ($this->transition)($order, Order::STATUS_RETURNED, $user, $note, ['returned_items' => $lines, 'source' => 'manual']);
-            } else {
-                OrderStatusHistory::create([
-                    'order_id' => $order->id,
-                    'from_status' => $order->status,
-                    'to_status' => $order->status,
-                    'changed_by_user_id' => $user?->id,
-                    'reason' => 'Partial return: '.$note,
-                    'metadata' => ['returned_items' => $lines, 'source' => 'manual'],
-                    'created_at' => now(),
-                ]);
-            }
+                    $item->returned_quantity += $qty;
+                    $item->save();
 
-            return ['units_returned' => $unitsReturned, 'fully_returned' => $fullyReturned];
-        });
+                    $unitsReturned += $qty;
+                    $lines[] = ['sku' => $item->sku, 'quantity' => $qty];
+                }
+
+                if ($unitsReturned === 0) {
+                    throw ValidationException::withMessages(['items' => 'Choose at least one unit to return.']);
+                }
+
+                $fullyReturned = $items->every(fn (OrderItem $i): bool => $i->returned_quantity >= $i->quantity);
+                $note = trim(($reason ? $reason.' — ' : '').$this->describe($lines));
+
+                if ($fullyReturned) {
+                    $this->closeReservations($order);
+                    ($this->transition)($order, Order::STATUS_RETURNED, $user, $note, ['returned_items' => $lines, 'source' => 'manual']);
+                } else {
+                    OrderStatusHistory::create([
+                        'order_id' => $order->id,
+                        'from_status' => $order->status,
+                        'to_status' => $order->status,
+                        'changed_by_user_id' => $user?->id,
+                        'reason' => 'Partial return: '.$note,
+                        'metadata' => ['returned_items' => $lines, 'source' => 'manual'],
+                        'created_at' => now(),
+                    ]);
+                }
+
+                return ['units_returned' => $unitsReturned, 'fully_returned' => $fullyReturned];
+            });
+
+        }, (int) $order->id, $order->order_number, $reason);
     }
 
     /**

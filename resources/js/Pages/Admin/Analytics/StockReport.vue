@@ -16,6 +16,10 @@ interface StockRow {
   physical_qty: number;
   reserved_qty: number;
   available_qty: number;
+  on_order_qty: number;
+  with_courier_qty: number;
+  delivered_qty: number;
+  returned_qty: number;
   low_stock_threshold: number;
   stock_status: StockStatus;
   purchase_cost_bdt: string;
@@ -42,6 +46,10 @@ interface Summary {
   variants: number;
   physical_units: number;
   available_units: number;
+  reserved_units: number;
+  with_courier_units: number;
+  delivered_units: number;
+  returned_units: number;
   low_count: number;
   out_count: number;
   cost_value_bdt: string;
@@ -142,7 +150,10 @@ const statusLabel: Record<StockStatus, string> = {
           <h1>Stock Report</h1>
           <p>Current stock for every product variant, with value at cost and at selling price.</p>
         </div>
-        <a :href="exportUrl" class="btn-export">⬇ Export CSV</a>
+        <div class="head-actions">
+          <Link href="/admin/analytics/stock-movements" class="btn-secondary">📜 Stock Movements</Link>
+          <a :href="exportUrl" class="btn-export">⬇ Export CSV</a>
+        </div>
       </header>
 
       <section class="summary-grid">
@@ -171,6 +182,39 @@ const statusLabel: Record<StockStatus, string> = {
           <span class="stat-label">Out of stock</span>
           <strong class="stat-value">{{ units(summary.out_count) }}</strong>
         </button>
+      </section>
+
+      <section class="stage-strip" aria-label="Units by status">
+        <div class="stage">
+          <span class="stage-icon">🏬</span>
+          <span class="stage-label">In store</span>
+          <strong>{{ units(summary.physical_units) }}</strong>
+        </div>
+        <div class="stage">
+          <span class="stage-icon">⏳</span>
+          <span class="stage-label">Reserved for orders</span>
+          <strong>{{ units(summary.reserved_units) }}</strong>
+        </div>
+        <div class="stage">
+          <span class="stage-icon">✅</span>
+          <span class="stage-label">Available to sell</span>
+          <strong>{{ units(summary.available_units) }}</strong>
+        </div>
+        <div class="stage">
+          <span class="stage-icon">🚚</span>
+          <span class="stage-label">With courier</span>
+          <strong>{{ units(summary.with_courier_units) }}</strong>
+        </div>
+        <div class="stage">
+          <span class="stage-icon">📦</span>
+          <span class="stage-label">Delivered</span>
+          <strong>{{ units(summary.delivered_units) }}</strong>
+        </div>
+        <div class="stage">
+          <span class="stage-icon">↩️</span>
+          <span class="stage-label">Returned</span>
+          <strong>{{ units(summary.returned_units) }}</strong>
+        </div>
       </section>
 
       <section class="filters">
@@ -211,13 +255,17 @@ const statusLabel: Record<StockStatus, string> = {
                 <th>Product</th>
                 <th>SKU</th>
                 <th>Category / Brand</th>
-                <th class="num">On hand</th>
+                <th class="num">In store</th>
                 <th class="num">Reserved</th>
                 <th class="num">Available</th>
+                <th class="num">With courier</th>
+                <th class="num">Delivered</th>
+                <th class="num">Returned</th>
                 <th>Status</th>
                 <th class="num">Unit cost</th>
                 <th class="num">Value (cost)</th>
                 <th class="num">Value (price)</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -234,6 +282,9 @@ const statusLabel: Record<StockStatus, string> = {
                 <td class="num">{{ units(row.physical_qty) }}</td>
                 <td class="num">{{ units(row.reserved_qty) }}</td>
                 <td class="num strong">{{ units(row.available_qty) }}</td>
+                <td class="num">{{ units(row.with_courier_qty) }}</td>
+                <td class="num">{{ units(row.delivered_qty) }}</td>
+                <td class="num">{{ units(row.returned_qty) }}</td>
                 <td>
                   <span class="pill" :class="`pill-${row.stock_status}`">{{ statusLabel[row.stock_status] }}</span>
                   <span v-if="row.stock_status !== 'out'" class="variant">alert at {{ row.low_stock_threshold }}</span>
@@ -241,9 +292,12 @@ const statusLabel: Record<StockStatus, string> = {
                 <td class="num">{{ money(row.purchase_cost_bdt) }}</td>
                 <td class="num">{{ money(row.cost_value_bdt) }}</td>
                 <td class="num">{{ money(row.retail_value_bdt) }}</td>
+                <td>
+                  <Link :href="`/admin/analytics/stock-movements?variant_id=${row.variant_id}`" class="history-link">History</Link>
+                </td>
               </tr>
               <tr v-if="rows.data.length === 0">
-                <td colspan="10" class="empty">No products match these filters.</td>
+                <td colspan="14" class="empty">No products match these filters.</td>
               </tr>
             </tbody>
           </table>
@@ -303,6 +357,67 @@ const statusLabel: Record<StockStatus, string> = {
   &:hover {
     background: $color-primary-700;
   }
+}
+
+.head-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-secondary {
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid $color-neutral-300;
+  background: #ffffff;
+  color: $color-neutral-800;
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.stage-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  background: #ffffff;
+  border: 1px solid $color-neutral-200;
+  border-radius: 12px;
+  overflow: hidden;
+
+  .stage {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 14px;
+    border-right: 1px solid $color-neutral-100;
+
+    &:last-child {
+      border-right: none;
+    }
+  }
+
+  .stage-icon {
+    font-size: 16px;
+  }
+
+  .stage-label {
+    font-size: 12px;
+    color: $color-neutral-500;
+  }
+
+  strong {
+    font-size: 20px;
+    color: $color-neutral-900;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.history-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: $color-primary-600;
+  white-space: nowrap;
 }
 
 .summary-grid {
