@@ -289,6 +289,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'staff'])->group(fun
     });
     Route::get('/orders/{order}', [OrderAdminController::class, 'show'])->middleware('permission:orders.view')->name('orders.show');
     Route::post('/orders/{order}/transition', [OrderAdminController::class, 'transitionStatus'])->middleware('permission:orders.edit')->name('orders.transition');
+    Route::post('/orders/{order}/return-items', [OrderAdminController::class, 'returnItems'])->middleware('permission:orders.edit')->name('orders.return-items');
     Route::post('/orders/{order}/book-courier', [ShippingLabelController::class, 'book'])->middleware('permission:logistics.book')->name('orders.book-courier');
     Route::get('/orders/{order}/shipping-label', [ShippingLabelController::class, 'show'])->middleware('permission:logistics.book')->name('orders.shipping-label');
 

@@ -16,6 +16,7 @@ use App\Modules\Inventory\Exceptions\InsufficientStockException;
 use App\Modules\Logistics\Actions\GenerateHandoverManifestHtmlAction;
 use App\Modules\Logistics\Models\CourierGatewaySetting;
 use App\Modules\Order\Actions\GenerateOrderBagTicketHtmlAction;
+use App\Modules\Order\Actions\ReturnOrderItemsAction;
 use App\Modules\Order\Actions\ScanAndHandoverToCourierAction;
 use App\Modules\Order\Actions\ScanAndReceiveReturnAction;
 use App\Modules\Order\Actions\TransitionOrderStatusAction;
@@ -662,5 +663,23 @@ final class OrderAdminController extends Controller
         return response($html, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
         ]);
+    }
+
+    /**
+     * Manual full or partial return entered by staff, without the scanner console.
+     */
+    public function returnItems(Request $request, Order $order, ReturnOrderItemsAction $returnItems): RedirectResponse
+    {
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1'],
+            'items.*' => ['integer', 'min:0'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $result = $returnItems($order, $validated['items'], $request->user(), $validated['reason'] ?? null);
+
+        return back()->with('success', $result['fully_returned']
+            ? "Order {$order->order_number} marked as returned. {$result['units_returned']} unit(s) restocked."
+            : "Partial return saved for {$order->order_number}. {$result['units_returned']} unit(s) restocked.");
     }
 }

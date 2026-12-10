@@ -8,89 +8,91 @@ use App\Modules\Inventory\Models\InventoryStock;
 use App\Modules\Inventory\Models\StockReservation;
 use App\Modules\Inventory\Models\Warehouse;
 use App\Modules\Order\Models\Order;
+use App\Modules\Order\Models\OrderItem;
 use Illuminate\Support\Facades\DB;
 
 final class RestockReturnedOrderAction
 {
     /**
-     * Restock returned order items back into physical warehouse inventory.
+     * Restock a fully returned order back into warehouse inventory.
+     *
+     * Units already received through an earlier partial return
+     * (order_items.returned_quantity) are skipped so they are not restocked twice.
      */
     public function __invoke(Order $order): void
     {
         DB::transaction(function () use ($order): void {
-            // 1. Process committed reservations (stock was decremented when handed to courier)
-            $committedReservations = StockReservation::query()
+            $items = OrderItem::query()->where('order_id', $order->id)->lockForUpdate()->get();
+
+            /** @var array<string, int> $remaining variant id => units still to restock */
+            $remaining = [];
+            foreach ($items as $item) {
+                $left = max(0, $item->quantity - $item->returned_quantity);
+                $remaining[$item->product_variant_id] = ($remaining[$item->product_variant_id] ?? 0) + $left;
+            }
+
+            $take = function (string $variantId, int $wanted) use (&$remaining): int {
+                $qty = min($wanted, $remaining[$variantId] ?? 0);
+                $remaining[$variantId] = ($remaining[$variantId] ?? 0) - $qty;
+
+                return $qty;
+            };
+
+            $reservations = StockReservation::query()
                 ->where('order_id', $order->id)
-                ->where('status', StockReservation::STATUS_COMMITTED)
+                ->whereIn('status', [StockReservation::STATUS_COMMITTED, StockReservation::STATUS_RESERVED])
                 ->lockForUpdate()
                 ->get();
 
-            if ($committedReservations->isNotEmpty()) {
-                foreach ($committedReservations as $reservation) {
-                    $stock = InventoryStock::query()
-                        ->where('warehouse_id', $reservation->warehouse_id)
-                        ->where('product_variant_id', $reservation->product_variant_id)
-                        ->lockForUpdate()
-                        ->first();
+            // 1. Committed: stock left the warehouse when handed to courier, so add it back.
+            $committed = $reservations->where('status', StockReservation::STATUS_COMMITTED);
+            // 2. Reserved: stock never left, so just release the hold.
+            $reserved = $reservations->where('status', StockReservation::STATUS_RESERVED);
 
-                    if ($stock) {
-                        $stock->increment('physical_quantity', $reservation->quantity);
+            if ($committed->isNotEmpty() || $reserved->isNotEmpty()) {
+                foreach ($committed as $reservation) {
+                    $qty = $take((string) $reservation->product_variant_id, (int) $reservation->quantity);
+                    if ($qty > 0) {
+                        $this->stockRow($reservation->warehouse_id, (string) $reservation->product_variant_id)
+                            ?->increment('physical_quantity', $qty);
                     }
-
-                    $reservation->update([
-                        'status' => StockReservation::STATUS_RELEASED,
-                    ]);
+                    $reservation->update(['status' => StockReservation::STATUS_RELEASED]);
                 }
 
-                return;
-            }
-
-            // 2. If reservations were still in reserved status
-            $reservedReservations = StockReservation::query()
-                ->where('order_id', $order->id)
-                ->where('status', StockReservation::STATUS_RESERVED)
-                ->lockForUpdate()
-                ->get();
-
-            if ($reservedReservations->isNotEmpty()) {
-                foreach ($reservedReservations as $reservation) {
-                    $stock = InventoryStock::query()
-                        ->where('warehouse_id', $reservation->warehouse_id)
-                        ->where('product_variant_id', $reservation->product_variant_id)
-                        ->lockForUpdate()
-                        ->first();
-
-                    if ($stock) {
-                        $stock->decrement('reserved_quantity', min($stock->reserved_quantity, $reservation->quantity));
+                foreach ($reserved as $reservation) {
+                    $qty = $take((string) $reservation->product_variant_id, (int) $reservation->quantity);
+                    $stock = $this->stockRow($reservation->warehouse_id, (string) $reservation->product_variant_id);
+                    if ($qty > 0 && $stock) {
+                        $stock->decrement('reserved_quantity', min($stock->reserved_quantity, $qty));
                     }
-
-                    $reservation->update([
-                        'status' => StockReservation::STATUS_RELEASED,
-                    ]);
+                    $reservation->update(['status' => StockReservation::STATUS_RELEASED]);
                 }
-
-                return;
-            }
-
-            // 3. Fallback: Directly increment warehouse stock for order items
-            $order->loadMissing('items.variant');
-            $defaultWarehouse = Warehouse::query()->where('is_active', true)->first();
-
-            if ($defaultWarehouse) {
-                foreach ($order->items as $item) {
-                    if ($item->variant) {
-                        $stock = InventoryStock::query()
-                            ->where('warehouse_id', $defaultWarehouse->id)
-                            ->where('product_variant_id', $item->variant->id)
-                            ->lockForUpdate()
-                            ->first();
-
-                        if ($stock) {
-                            $stock->increment('physical_quantity', $item->quantity);
+            } else {
+                // 3. Fallback: no reservations recorded, restock into the primary active warehouse.
+                $warehouseId = Warehouse::query()->where('is_active', true)->orderByDesc('is_primary')->orderBy('id')->value('id');
+                if ($warehouseId !== null) {
+                    foreach ($remaining as $variantId => $qty) {
+                        if ($qty > 0) {
+                            $this->stockRow($warehouseId, (string) $variantId)?->increment('physical_quantity', $qty);
                         }
                     }
                 }
             }
+
+            foreach ($items as $item) {
+                if ($item->returned_quantity !== $item->quantity) {
+                    $item->update(['returned_quantity' => $item->quantity]);
+                }
+            }
         });
+    }
+
+    private function stockRow(int|string $warehouseId, string $variantId): ?InventoryStock
+    {
+        return InventoryStock::query()
+            ->where('warehouse_id', $warehouseId)
+            ->where('product_variant_id', $variantId)
+            ->lockForUpdate()
+            ->first();
     }
 }

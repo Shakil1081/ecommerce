@@ -39,6 +39,7 @@ class OrderItem extends Model
         'sku',
         'attributes',
         'quantity',
+        'returned_quantity',
         'unit_price_bdt',
         'tier_savings_bdt',
         'subtotal_bdt',
@@ -50,6 +51,7 @@ class OrderItem extends Model
         return [
             'attributes' => 'array',
             'quantity' => 'integer',
+            'returned_quantity' => 'integer',
             'unit_price_bdt' => 'decimal:4',
             'tier_savings_bdt' => 'decimal:4',
             'subtotal_bdt' => 'decimal:4',

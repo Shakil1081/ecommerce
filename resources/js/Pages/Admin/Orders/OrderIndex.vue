@@ -10,6 +10,7 @@ interface OrderItem {
   product_name: string;
   sku: string;
   quantity: number;
+  returned_quantity?: number;
   unit_price_bdt: string;
   subtotal_bdt: string;
 }
@@ -642,6 +643,69 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('click', closeOrderDropdown);
 });
+// ── Manual full / partial return (no scanner) ───────────────────────────────
+const RETURNABLE_STATUSES = ['handed_to_courier', 'out_for_delivery', 'delivered'];
+const returnOrder = ref<OrderRecord | null>(null);
+const returnQty = ref<Record<number, number>>({});
+const returnReason = ref('Customer refused delivery');
+const returnError = ref('');
+const isReturning = ref(false);
+
+const canReturn = (order: OrderRecord): boolean =>
+  RETURNABLE_STATUSES.includes(order.status)
+  && order.items.some((i) => i.quantity - (i.returned_quantity ?? 0) > 0);
+
+const remainingFor = (item: OrderItem): number => item.quantity - (item.returned_quantity ?? 0);
+
+const openReturnModal = (order: OrderRecord) => {
+  closeOrderDropdown();
+  returnOrder.value = order;
+  returnError.value = '';
+  returnReason.value = 'Customer refused delivery';
+  returnQty.value = Object.fromEntries(order.items.map((i) => [i.id, remainingFor(i)]));
+};
+
+const closeReturnModal = () => {
+  returnOrder.value = null;
+};
+
+const setAllReturn = (full: boolean) => {
+  if (!returnOrder.value) return;
+  returnQty.value = Object.fromEntries(returnOrder.value.items.map((i) => [i.id, full ? remainingFor(i) : 0]));
+};
+
+const returnUnitsSelected = computed(() =>
+  Object.values(returnQty.value).reduce((sum, n) => sum + (Number(n) || 0), 0),
+);
+
+const isFullReturn = computed(() =>
+  !!returnOrder.value && returnOrder.value.items.every((i) => (Number(returnQty.value[i.id]) || 0) === remainingFor(i)),
+);
+
+const submitReturn = () => {
+  if (!returnOrder.value || returnUnitsSelected.value === 0) {
+    returnError.value = 'Choose at least one unit to return.';
+    return;
+  }
+  const items: Record<number, number> = {};
+  for (const item of returnOrder.value.items) {
+    const qty = Math.min(Math.max(0, Math.floor(Number(returnQty.value[item.id]) || 0)), remainingFor(item));
+    if (qty > 0) items[item.id] = qty;
+  }
+  isReturning.value = true;
+  router.post(`/admin/orders/${returnOrder.value.id}/return-items`, { items, reason: returnReason.value }, {
+    preserveScroll: true,
+    onSuccess: () => {
+      closeReturnModal();
+    },
+    onError: (errors) => {
+      returnError.value = Object.values(errors).join(' ');
+    },
+    onFinish: () => {
+      isReturning.value = false;
+    },
+  });
+};
 </script>
 
 <template>
@@ -1246,6 +1310,17 @@ onUnmounted(() => {
                       <span>View Details</span>
                     </Link>
 
+                    <!-- Mark as Returned (full or partial, no scanner) -->
+                    <button
+                      v-if="canReturn(order)"
+                      type="button"
+                      class="dropdown-item"
+                      @click="openReturnModal(order)"
+                    >
+                      <span class="dropdown-item-icon">↩️</span>
+                      <span>Mark as Returned</span>
+                    </button>
+
                     <!-- Print In-Bag Ticket with Barcode -->
                     <button
                       type="button"
@@ -1369,6 +1444,83 @@ onUnmounted(() => {
           />
           <span v-else class="pagination-link is-disabled" v-html="link.label" />
         </template>
+      </div>
+    </div>
+    <!-- Manual Return Modal -->
+    <div v-if="returnOrder" class="return-overlay" @click.self="closeReturnModal">
+      <div class="return-modal" role="dialog" aria-modal="true" aria-labelledby="return-title">
+        <header class="return-head">
+          <h3 id="return-title">↩️ Return {{ returnOrder.order_number }}</h3>
+          <button type="button" class="return-close" aria-label="Close" @click="closeReturnModal">&times;</button>
+        </header>
+
+        <p class="return-help">
+          Set how many units came back. Keep all for a full return, or lower the numbers for a partial return.
+          Returned units go back into stock.
+        </p>
+
+        <div class="return-quick">
+          <button type="button" @click="setAllReturn(true)">Return all</button>
+          <button type="button" @click="setAllReturn(false)">Clear</button>
+        </div>
+
+        <table class="return-table">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th class="num">Ordered</th>
+              <th class="num">Already returned</th>
+              <th class="num">Returning now</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in returnOrder.items" :key="item.id">
+              <td>
+                <strong>{{ item.product_name }}</strong>
+                <span class="return-sku">{{ item.sku }}</span>
+              </td>
+              <td class="num">{{ item.quantity }}</td>
+              <td class="num">{{ item.returned_quantity ?? 0 }}</td>
+              <td class="num">
+                <input
+                  v-model.number="returnQty[item.id]"
+                  type="number"
+                  min="0"
+                  :max="remainingFor(item)"
+                  :disabled="remainingFor(item) === 0"
+                  class="return-input"
+                  :aria-label="`Units of ${item.product_name} returning now`"
+                >
+                <span class="return-max">of {{ remainingFor(item) }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <label class="return-label" for="return-reason">Reason</label>
+        <select id="return-reason" v-model="returnReason" class="return-select">
+          <option>Customer refused delivery</option>
+          <option>Customer unreachable</option>
+          <option>Wrong or damaged item</option>
+          <option>Customer changed mind</option>
+          <option>Returned by hand at shop</option>
+          <option>Other</option>
+        </select>
+
+        <p v-if="returnError" class="return-error">{{ returnError }}</p>
+
+        <footer class="return-foot">
+          <span class="return-summary">
+            {{ returnUnitsSelected }} unit(s) ·
+            <strong>{{ isFullReturn ? 'Full return: order becomes Returned' : 'Partial return: order status stays the same' }}</strong>
+          </span>
+          <div class="return-actions">
+            <button type="button" class="btn-cancel" @click="closeReturnModal">Cancel</button>
+            <button type="button" class="btn-confirm" :disabled="isReturning || returnUnitsSelected === 0" @click="submitReturn">
+              {{ isReturning ? 'Saving…' : 'Confirm return' }}
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
   </AdminLayout>
@@ -2771,5 +2923,178 @@ onUnmounted(() => {
 
 :global(.swal-pink-popup .swal2-title) {
   color: #9d174d !important;
+}
+// Manual return modal
+.return-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.5);
+}
+
+.return-modal {
+  width: 100%;
+  max-width: 680px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+}
+
+.return-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  h3 {
+    margin: 0;
+    font-size: 18px;
+    color: $color-neutral-900;
+  }
+}
+
+.return-close {
+  border: none;
+  background: none;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  color: $color-neutral-500;
+}
+
+.return-help {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  color: $color-neutral-600;
+}
+
+.return-quick {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+
+  button {
+    padding: 5px 12px;
+    border: 1px solid $color-neutral-300;
+    border-radius: 6px;
+    background: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+
+.return-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+
+  th {
+    text-align: left;
+    padding: 8px;
+    background: $color-neutral-50;
+    color: $color-neutral-600;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+
+  td {
+    padding: 8px;
+    border-bottom: 1px solid $color-neutral-100;
+    vertical-align: middle;
+  }
+
+  .num {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+.return-sku,
+.return-max {
+  display: block;
+  font-size: 11px;
+  color: $color-neutral-500;
+}
+
+.return-input {
+  width: 70px;
+  padding: 6px 8px;
+  border: 1px solid $color-neutral-300;
+  border-radius: 6px;
+  text-align: right;
+  font-size: 14px;
+}
+
+.return-label {
+  display: block;
+  margin-top: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.return-select {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid $color-neutral-300;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.return-error {
+  margin: 10px 0 0;
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+.return-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.return-summary {
+  font-size: 13px;
+  color: $color-neutral-600;
+}
+
+.return-actions {
+  display: flex;
+  gap: 8px;
+
+  .btn-cancel,
+  .btn-confirm {
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .btn-cancel {
+    border: 1px solid $color-neutral-300;
+    background: #ffffff;
+  }
+
+  .btn-confirm {
+    border: none;
+    background: $color-primary-600;
+    color: #ffffff;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
 }
 </style>
