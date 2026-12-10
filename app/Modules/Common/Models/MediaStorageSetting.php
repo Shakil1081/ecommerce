@@ -92,8 +92,8 @@ class MediaStorageSetting extends Model
             ],
             default => [
                 'driver' => 'local',
-                'root' => storage_path('app/public/media'),
-                'url' => config('app.url').'/storage/media',
+                'root' => public_path('media'),
+                'url' => '/media',
                 'visibility' => 'public',
                 'throw' => false,
             ],

@@ -4,6 +4,8 @@
 /bootstrap/ssr
 /public/hot
 /public/storage
+/public/media/*
+!/public/media/.htaccess
 /storage/*.key
 /vendor
 .env

@@ -77,7 +77,11 @@ const isSlugManual = ref(!!props.product?.slug);
 
 // Initial specifications rows
 const initialSpecs = props.product?.specifications && Object.keys(props.product.specifications).length > 0
-  ? Object.entries(props.product.specifications).map(([k, v]) => ({ key: k, value: v }))
+  ? Object.entries(props.product.specifications).map(([k, v]) => ({
+      key: String(k),
+      // Specs saved by imports or older versions may hold numbers, null or lists; the form edits text.
+      value: v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v),
+    }))
   : [
       { key: 'Brand Model', value: '' },
       { key: 'Warranty Period', value: '1 Year Brand Warranty' },
@@ -448,6 +452,19 @@ const clearImage = () => {
 
 // Submit handler
 const submit = (overridePublished?: boolean) => {
+  try {
+    runSubmit(overridePublished);
+  } catch (error) {
+    console.error('Product save failed before sending', error);
+    Swal.fire({
+      icon: 'error',
+      title: 'Could not save',
+      text: `Something on this form stopped the save: ${error instanceof Error ? error.message : String(error)}. Please send this message to support.`,
+    });
+  }
+};
+
+const runSubmit = (overridePublished?: boolean) => {
   // Validate maximum image size (0.5 MB = 512 KB) for primary image
   if (form.image && form.image.size > 512 * 1024) {
     Swal.fire({
@@ -500,8 +517,9 @@ const submit = (overridePublished?: boolean) => {
   // Convert specRows to clean key-value dictionary
   const specsMap: Record<string, string> = {};
   specRows.value.forEach((row) => {
-    if (row.key.trim() !== '') {
-      specsMap[row.key.trim()] = row.value.trim();
+    const key = String(row.key ?? '').trim();
+    if (key !== '') {
+      specsMap[key] = String(row.value ?? '').trim();
     }
   });
   form.specifications = specsMap;

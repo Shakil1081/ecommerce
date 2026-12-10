@@ -55,8 +55,8 @@ class CommonServiceProvider extends ServiceProvider
         // Default Local Media Disk Fallback
         Config::set('filesystems.disks.media', [
             'driver' => 'local',
-            'root' => storage_path('app/public/media'),
-            'url' => '/storage/media',
+            'root' => public_path('media'),
+            'url' => '/media',
             'visibility' => 'public',
         ]);
     }
