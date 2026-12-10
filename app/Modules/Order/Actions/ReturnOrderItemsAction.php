@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Order\Actions;
 
 use App\Models\User;
+use App\Modules\Inventory\Actions\RecordDamagedStockAction;
 use App\Modules\Inventory\Models\InventoryStock;
 use App\Modules\Inventory\Models\StockReservation;
 use App\Modules\Inventory\Models\Warehouse;
@@ -22,6 +23,9 @@ use Illuminate\Validation\ValidationException;
  * line (order_items.returned_quantity). When every unit of the order has come
  * back, the order moves to "returned"; a partial return keeps the current status
  * and is recorded in the order's status history.
+ *
+ * Units reported as damaged are restocked and then written off straight away,
+ * so the ledger shows both the return and the damage.
  */
 final class ReturnOrderItemsAction
 {
@@ -33,16 +37,18 @@ final class ReturnOrderItemsAction
 
     public function __construct(
         private readonly TransitionOrderStatusAction $transition,
+        private readonly RecordDamagedStockAction $recordDamaged,
     ) {}
 
     /**
      * @param  array<int|string, int>  $quantities  order_item id => units coming back now
-     * @return array{units_returned: int, fully_returned: bool}
+     * @param  array<int|string, int>  $damaged  order_item id => how many of those units are damaged
+     * @return array{units_returned: int, units_damaged: int, fully_returned: bool}
      */
-    public function __invoke(Order $order, array $quantities, ?User $user = null, ?string $reason = null): array
+    public function __invoke(Order $order, array $quantities, ?User $user = null, ?string $reason = null, array $damaged = []): array
     {
-        return app(StockMovementContext::class)->run('returned', function () use ($order, $quantities, $user, $reason) {
-            return DB::transaction(function () use ($order, $quantities, $user, $reason): array {
+        return app(StockMovementContext::class)->run('returned', function () use ($order, $quantities, $user, $reason, $damaged) {
+            return DB::transaction(function () use ($order, $quantities, $user, $reason, $damaged): array {
                 /** @var Order $order */
                 $order = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
@@ -54,6 +60,7 @@ final class ReturnOrderItemsAction
 
                 $items = OrderItem::query()->where('order_id', $order->id)->lockForUpdate()->get()->keyBy('id');
                 $unitsReturned = 0;
+                $unitsDamaged = 0;
                 $lines = [];
 
                 foreach ($quantities as $itemId => $qty) {
@@ -75,13 +82,32 @@ final class ReturnOrderItemsAction
                         ]);
                     }
 
-                    $this->restock($order, $item, $qty);
+                    $damagedQty = max(0, (int) ($damaged[$itemId] ?? 0));
+                    if ($damagedQty > $qty) {
+                        throw ValidationException::withMessages([
+                            'items' => "{$item->product_name} ({$item->sku}): damaged units cannot be more than the {$qty} returned.",
+                        ]);
+                    }
+
+                    $warehouseId = $this->restock($order, $item, $qty);
+
+                    if ($damagedQty > 0) {
+                        ($this->recordDamaged)(
+                            $warehouseId,
+                            (string) $item->product_variant_id,
+                            $damagedQty,
+                            'Damaged on return'.($reason ? ' — '.$reason : ''),
+                            (int) $order->id,
+                            $order->order_number,
+                        );
+                        $unitsDamaged += $damagedQty;
+                    }
 
                     $item->returned_quantity += $qty;
                     $item->save();
 
                     $unitsReturned += $qty;
-                    $lines[] = ['sku' => $item->sku, 'quantity' => $qty];
+                    $lines[] = ['sku' => $item->sku, 'quantity' => $qty, 'damaged' => $damagedQty];
                 }
 
                 if ($unitsReturned === 0) {
@@ -106,7 +132,7 @@ final class ReturnOrderItemsAction
                     ]);
                 }
 
-                return ['units_returned' => $unitsReturned, 'fully_returned' => $fullyReturned];
+                return ['units_returned' => $unitsReturned, 'units_damaged' => $unitsDamaged, 'fully_returned' => $fullyReturned];
             });
 
         }, (int) $order->id, $order->order_number, $reason);
@@ -116,7 +142,7 @@ final class ReturnOrderItemsAction
      * Put units back in the warehouse they shipped from, or the primary warehouse.
      * If the units were only reserved (never taken out), release the hold instead.
      */
-    private function restock(Order $order, OrderItem $item, int $qty): void
+    private function restock(Order $order, OrderItem $item, int $qty): int
     {
         $reservation = StockReservation::query()
             ->where('order_id', $order->id)
@@ -146,10 +172,12 @@ final class ReturnOrderItemsAction
         if ($reservation?->status === StockReservation::STATUS_RESERVED) {
             $stock->decrement('reserved_quantity', min($stock->reserved_quantity, $qty));
 
-            return;
+            return (int) $warehouseId;
         }
 
         $stock->increment('physical_quantity', $qty);
+
+        return (int) $warehouseId;
     }
 
     /**
@@ -164,10 +192,13 @@ final class ReturnOrderItemsAction
     }
 
     /**
-     * @param  list<array{sku: string, quantity: int}>  $lines
+     * @param  list<array{sku: string, quantity: int, damaged: int}>  $lines
      */
     private function describe(array $lines): string
     {
-        return implode(', ', array_map(fn (array $l): string => "{$l['quantity']} × {$l['sku']}", $lines));
+        return implode(', ', array_map(
+            fn (array $l): string => "{$l['quantity']} × {$l['sku']}".($l['damaged'] > 0 ? " ({$l['damaged']} damaged)" : ''),
+            $lines
+        ));
     }
 }

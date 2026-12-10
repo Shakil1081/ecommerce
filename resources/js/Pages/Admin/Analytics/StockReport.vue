@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { computed, reactive, ref } from 'vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 
 type StockStatus = 'ok' | 'low' | 'out';
 
 interface StockRow {
-  variant_id: number;
+  variant_id: string;
   product_id: string;
   product_name: string;
   variant_label: string;
@@ -20,6 +20,7 @@ interface StockRow {
   with_courier_qty: number;
   delivered_qty: number;
   returned_qty: number;
+  damaged_qty: number;
   low_stock_threshold: number;
   stock_status: StockStatus;
   purchase_cost_bdt: string;
@@ -50,6 +51,7 @@ interface Summary {
   with_courier_units: number;
   delivered_units: number;
   returned_units: number;
+  damaged_units: number;
   low_count: number;
   out_count: number;
   cost_value_bdt: string;
@@ -133,6 +135,33 @@ const money = (value: string): string => {
 
 const units = (n: number): string => n.toLocaleString('en-IN');
 
+const damageRow = ref<StockRow | null>(null);
+const damageForm = useForm({
+  variant_id: '',
+  warehouse_id: '' as number | '',
+  quantity: 1,
+  note: '',
+});
+
+const openDamage = (row: StockRow) => {
+  damageRow.value = row;
+  damageForm.reset();
+  damageForm.clearErrors();
+  damageForm.variant_id = row.variant_id;
+  damageForm.warehouse_id = props.filters.warehouse_id ?? props.warehouses[0]?.id ?? '';
+};
+
+const closeDamage = () => {
+  damageRow.value = null;
+};
+
+const submitDamage = () => {
+  damageForm.post('/admin/analytics/stock-movements/damage', {
+    preserveScroll: true,
+    onSuccess: () => closeDamage(),
+  });
+};
+
 const statusLabel: Record<StockStatus, string> = {
   ok: 'In stock',
   low: 'Low stock',
@@ -215,6 +244,11 @@ const statusLabel: Record<StockStatus, string> = {
           <span class="stage-label">Returned</span>
           <strong>{{ units(summary.returned_units) }}</strong>
         </div>
+        <div class="stage">
+          <span class="stage-icon">💔</span>
+          <span class="stage-label">Damaged</span>
+          <strong>{{ units(summary.damaged_units) }}</strong>
+        </div>
       </section>
 
       <section class="filters">
@@ -261,6 +295,7 @@ const statusLabel: Record<StockStatus, string> = {
                 <th class="num">With courier</th>
                 <th class="num">Delivered</th>
                 <th class="num">Returned</th>
+                <th class="num">Damaged</th>
                 <th>Status</th>
                 <th class="num">Unit cost</th>
                 <th class="num">Value (cost)</th>
@@ -285,6 +320,7 @@ const statusLabel: Record<StockStatus, string> = {
                 <td class="num">{{ units(row.with_courier_qty) }}</td>
                 <td class="num">{{ units(row.delivered_qty) }}</td>
                 <td class="num">{{ units(row.returned_qty) }}</td>
+                <td class="num">{{ units(row.damaged_qty) }}</td>
                 <td>
                   <span class="pill" :class="`pill-${row.stock_status}`">{{ statusLabel[row.stock_status] }}</span>
                   <span v-if="row.stock_status !== 'out'" class="variant">alert at {{ row.low_stock_threshold }}</span>
@@ -294,10 +330,11 @@ const statusLabel: Record<StockStatus, string> = {
                 <td class="num">{{ money(row.retail_value_bdt) }}</td>
                 <td>
                   <Link :href="`/admin/analytics/stock-movements?variant_id=${row.variant_id}`" class="history-link">History</Link>
+                  <button type="button" class="damage-link" :disabled="row.available_qty <= 0" @click="openDamage(row)">Mark damaged</button>
                 </td>
               </tr>
               <tr v-if="rows.data.length === 0">
-                <td colspan="14" class="empty">No products match these filters.</td>
+                <td colspan="15" class="empty">No products match these filters.</td>
               </tr>
             </tbody>
           </table>
@@ -313,6 +350,36 @@ const statusLabel: Record<StockStatus, string> = {
           </div>
         </div>
       </div>
+    </div>
+
+    <div v-if="damageRow" class="modal-backdrop" @click.self="closeDamage">
+      <form class="modal" @submit.prevent="submitDamage">
+        <h2>Mark damaged</h2>
+        <p class="modal-sub">{{ damageRow.product_name }} · {{ damageRow.variant_label }} <span class="mono">{{ damageRow.sku }}</span></p>
+        <p class="modal-hint">Damaged units are removed from stock and logged in Stock Movements. Reserved units can't be written off.</p>
+
+        <label class="field">
+          <span>Warehouse</span>
+          <select v-model="damageForm.warehouse_id" class="input" required>
+            <option v-for="w in warehouses" :key="w.id" :value="w.id">{{ w.name }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Damaged quantity</span>
+          <input v-model.number="damageForm.quantity" type="number" min="1" class="input" required>
+        </label>
+        <label class="field">
+          <span>Note (what happened)</span>
+          <input v-model="damageForm.note" type="text" maxlength="255" class="input" placeholder="e.g. broken in storage, water damage">
+        </label>
+
+        <p v-for="(msg, key) in damageForm.errors" :key="key" class="form-error">{{ msg }}</p>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-reset" @click="closeDamage">Cancel</button>
+          <button type="submit" class="btn-danger" :disabled="damageForm.processing">Write off</button>
+        </div>
+      </form>
     </div>
   </AdminLayout>
 </template>
@@ -418,6 +485,100 @@ const statusLabel: Record<StockStatus, string> = {
   font-weight: 600;
   color: $color-primary-600;
   white-space: nowrap;
+}
+
+.damage-link {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b91c1c;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:disabled {
+    color: #9ca3af;
+    cursor: not-allowed;
+  }
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.5);
+}
+
+.modal {
+  width: 100%;
+  max-width: 440px;
+  padding: 20px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+
+  h2 {
+    margin: 0 0 4px;
+    font-size: 18px;
+  }
+}
+
+.modal-sub {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #374151;
+}
+
+.modal-hint {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 600;
+
+  .input {
+    width: 100%;
+  }
+}
+
+.form-error {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #b91c1c;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn-danger {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+  }
 }
 
 .summary-grid {

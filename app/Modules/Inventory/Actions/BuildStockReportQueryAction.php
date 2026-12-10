@@ -47,6 +47,13 @@ final class BuildStockReportQueryAction
             ->selectRaw('SUM(oi.returned_quantity) AS returned_qty')
             ->groupBy('oi.product_variant_id');
 
+        $damaged = DB::table('stock_movements')
+            ->where('type', 'damaged')
+            ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
+            ->select('product_variant_id')
+            ->selectRaw('SUM(-physical_change) AS damaged_qty')
+            ->groupBy('product_variant_id');
+
         $available = 'GREATEST(COALESCE(s.physical_qty, 0) - COALESCE(s.reserved_qty, 0), 0)';
         $threshold = 'COALESCE(v.low_stock_threshold, 5)';
 
@@ -56,6 +63,7 @@ final class BuildStockReportQueryAction
             ->leftJoin('brands AS b', 'b.id', '=', 'p.brand_id')
             ->leftJoinSub($stock, 's', fn (JoinClause $join) => $join->on('s.product_variant_id', '=', 'v.id'))
             ->leftJoinSub($orderStages, 'st', fn (JoinClause $join) => $join->on('st.product_variant_id', '=', 'v.id'))
+            ->leftJoinSub($damaged, 'dm', fn (JoinClause $join) => $join->on('dm.product_variant_id', '=', 'v.id'))
             ->select([
                 'v.id AS variant_id',
                 'p.id AS product_id',
@@ -74,6 +82,7 @@ final class BuildStockReportQueryAction
             ->selectRaw('COALESCE(st.with_courier_qty, 0) AS with_courier_qty')
             ->selectRaw('COALESCE(st.delivered_qty, 0) AS delivered_qty')
             ->selectRaw('COALESCE(st.returned_qty, 0) AS returned_qty')
+            ->selectRaw('COALESCE(dm.damaged_qty, 0) AS damaged_qty')
             ->selectRaw("{$threshold} AS low_stock_threshold")
             ->selectRaw("CASE WHEN {$available} <= 0 THEN 'out' WHEN {$available} <= {$threshold} THEN 'low' ELSE 'ok' END AS stock_status");
 
@@ -105,7 +114,7 @@ final class BuildStockReportQueryAction
     /**
      * Totals over the same filtered rows: unit counts and stock value at cost and at retail.
      *
-     * @return array{variants: int, physical_units: int, available_units: int, reserved_units: int, with_courier_units: int, delivered_units: int, returned_units: int, low_count: int, out_count: int, cost_value_bdt: string, retail_value_bdt: string}
+     * @return array{variants: int, physical_units: int, available_units: int, reserved_units: int, with_courier_units: int, delivered_units: int, returned_units: int, damaged_units: int, low_count: int, out_count: int, cost_value_bdt: string, retail_value_bdt: string}
      */
     public function summarize(Builder $query): array
     {
@@ -117,6 +126,7 @@ final class BuildStockReportQueryAction
             ->selectRaw('COALESCE(SUM(with_courier_qty), 0) AS with_courier_units')
             ->selectRaw('COALESCE(SUM(delivered_qty), 0) AS delivered_units')
             ->selectRaw('COALESCE(SUM(returned_qty), 0) AS returned_units')
+            ->selectRaw('COALESCE(SUM(damaged_qty), 0) AS damaged_units')
             ->selectRaw("COALESCE(SUM(CASE WHEN stock_status = 'low' THEN 1 ELSE 0 END), 0) AS low_count")
             ->selectRaw("COALESCE(SUM(CASE WHEN stock_status = 'out' THEN 1 ELSE 0 END), 0) AS out_count")
             ->selectRaw('ROUND(COALESCE(SUM(physical_qty * COALESCE(purchase_cost_bdt, 0)), 0), 2) AS cost_value_bdt')
@@ -131,6 +141,7 @@ final class BuildStockReportQueryAction
             'with_courier_units' => (int) $row->with_courier_units,
             'delivered_units' => (int) $row->delivered_units,
             'returned_units' => (int) $row->returned_units,
+            'damaged_units' => (int) $row->damaged_units,
             'low_count' => (int) $row->low_count,
             'out_count' => (int) $row->out_count,
             'cost_value_bdt' => (string) $row->cost_value_bdt,

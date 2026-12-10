@@ -673,13 +673,18 @@ final class OrderAdminController extends Controller
         $validated = $request->validate([
             'items' => ['required', 'array', 'min:1'],
             'items.*' => ['integer', 'min:0'],
+            'damaged' => ['nullable', 'array'],
+            'damaged.*' => ['integer', 'min:0'],
             'reason' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $result = $returnItems($order, $validated['items'], $request->user(), $validated['reason'] ?? null);
+        $result = $returnItems($order, $validated['items'], $request->user(), $validated['reason'] ?? null, $validated['damaged'] ?? []);
+
+        $good = $result['units_returned'] - $result['units_damaged'];
+        $detail = "{$good} unit(s) restocked".($result['units_damaged'] > 0 ? ", {$result['units_damaged']} written off as damaged." : '.');
 
         return back()->with('success', $result['fully_returned']
-            ? "Order {$order->order_number} marked as returned. {$result['units_returned']} unit(s) restocked."
-            : "Partial return saved for {$order->order_number}. {$result['units_returned']} unit(s) restocked.");
+            ? "Order {$order->order_number} marked as returned. {$detail}"
+            : "Partial return saved for {$order->order_number}. {$detail}");
     }
 }

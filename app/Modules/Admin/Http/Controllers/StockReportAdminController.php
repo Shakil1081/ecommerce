@@ -55,7 +55,7 @@ class StockReportAdminController extends Controller
             fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows Bangla text correctly
             fputcsv($out, [
                 'Product', 'Variant', 'SKU', 'Category', 'Brand',
-                'In Store (On Hand)', 'Reserved', 'Available', 'On Open Orders', 'With Courier', 'Delivered', 'Returned', 'Low Stock Threshold', 'Status',
+                'In Store (On Hand)', 'Reserved', 'Available', 'On Open Orders', 'With Courier', 'Delivered', 'Returned', 'Damaged', 'Low Stock Threshold', 'Status',
                 'Unit Cost (BDT)', 'Unit Price (BDT)', 'Stock Value at Cost (BDT)', 'Stock Value at Price (BDT)',
             ]);
 
@@ -74,6 +74,7 @@ class StockReportAdminController extends Controller
                     $row['with_courier_qty'],
                     $row['delivered_qty'],
                     $row['returned_qty'],
+                    $row['damaged_qty'],
                     $row['low_stock_threshold'],
                     $row['stock_status'],
                     $row['purchase_cost_bdt'],
@@ -138,6 +139,7 @@ class StockReportAdminController extends Controller
             'with_courier_qty' => (int) $row->with_courier_qty,
             'delivered_qty' => (int) $row->delivered_qty,
             'returned_qty' => (int) $row->returned_qty,
+            'damaged_qty' => (int) $row->damaged_qty,
             'low_stock_threshold' => (int) $row->low_stock_threshold,
             'stock_status' => $row->stock_status,
             'purchase_cost_bdt' => bcadd($cost, '0', 2),

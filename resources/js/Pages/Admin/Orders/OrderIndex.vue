@@ -647,6 +647,7 @@ onUnmounted(() => {
 const RETURNABLE_STATUSES = ['handed_to_courier', 'out_for_delivery', 'delivered'];
 const returnOrder = ref<OrderRecord | null>(null);
 const returnQty = ref<Record<number, number>>({});
+const damagedQty = ref<Record<number, number>>({});
 const returnReason = ref('Customer refused delivery');
 const returnError = ref('');
 const isReturning = ref(false);
@@ -663,6 +664,7 @@ const openReturnModal = (order: OrderRecord) => {
   returnError.value = '';
   returnReason.value = 'Customer refused delivery';
   returnQty.value = Object.fromEntries(order.items.map((i) => [i.id, remainingFor(i)]));
+  damagedQty.value = Object.fromEntries(order.items.map((i) => [i.id, 0]));
 };
 
 const closeReturnModal = () => {
@@ -688,12 +690,17 @@ const submitReturn = () => {
     return;
   }
   const items: Record<number, number> = {};
+  const damaged: Record<number, number> = {};
   for (const item of returnOrder.value.items) {
     const qty = Math.min(Math.max(0, Math.floor(Number(returnQty.value[item.id]) || 0)), remainingFor(item));
-    if (qty > 0) items[item.id] = qty;
+    if (qty > 0) {
+      items[item.id] = qty;
+      const bad = Math.min(Math.max(0, Math.floor(Number(damagedQty.value[item.id]) || 0)), qty);
+      if (bad > 0) damaged[item.id] = bad;
+    }
   }
   isReturning.value = true;
-  router.post(`/admin/orders/${returnOrder.value.id}/return-items`, { items, reason: returnReason.value }, {
+  router.post(`/admin/orders/${returnOrder.value.id}/return-items`, { items, damaged, reason: returnReason.value }, {
     preserveScroll: true,
     onSuccess: () => {
       closeReturnModal();
@@ -1471,6 +1478,7 @@ const submitReturn = () => {
               <th class="num">Ordered</th>
               <th class="num">Already returned</th>
               <th class="num">Returning now</th>
+              <th class="num">Damaged</th>
             </tr>
           </thead>
           <tbody>
@@ -1492,6 +1500,17 @@ const submitReturn = () => {
                   :aria-label="`Units of ${item.product_name} returning now`"
                 >
                 <span class="return-max">of {{ remainingFor(item) }}</span>
+              </td>
+              <td class="num">
+                <input
+                  v-model.number="damagedQty[item.id]"
+                  type="number"
+                  min="0"
+                  :max="Number(returnQty[item.id]) || 0"
+                  :disabled="!(Number(returnQty[item.id]) > 0)"
+                  class="return-input"
+                  :aria-label="`Damaged units of ${item.product_name}`"
+                >
               </td>
             </tr>
           </tbody>

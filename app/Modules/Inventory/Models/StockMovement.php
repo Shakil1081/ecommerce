@@ -29,6 +29,8 @@ class StockMovement extends Model
 
     public const TYPE_RETURNED = 'returned';
 
+    public const TYPE_DAMAGED = 'damaged';
+
     public const TYPE_ADJUSTMENT = 'adjustment';
 
     public const TYPE_STOCK_SET = 'stock_set';
@@ -40,6 +42,7 @@ class StockMovement extends Model
         self::TYPE_RELEASED => 'Reservation released',
         self::TYPE_SHIPPED => 'Shipped to courier',
         self::TYPE_RETURNED => 'Returned',
+        self::TYPE_DAMAGED => 'Damaged / written off',
         self::TYPE_ADJUSTMENT => 'Stock adjustment',
         self::TYPE_STOCK_SET => 'Stock set on product form',
     ];

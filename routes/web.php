@@ -423,6 +423,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'staff'])->group(fun
         Route::get('/stock-report/export', [StockReportAdminController::class, 'export'])->middleware('permission:inventory.view')->name('stock-report.export');
         Route::get('/stock-movements', [StockMovementAdminController::class, 'index'])->middleware('permission:inventory.view')->name('stock-movements');
         Route::get('/stock-movements/export', [StockMovementAdminController::class, 'export'])->middleware('permission:inventory.view')->name('stock-movements.export');
+        Route::post('/stock-movements/damage', [StockMovementAdminController::class, 'recordDamage'])->middleware('permission:inventory.adjust')->name('stock-movements.damage');
     });
 
     // Immutable Enterprise Audit Trail

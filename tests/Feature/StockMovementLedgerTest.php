@@ -108,6 +108,51 @@ class StockMovementLedgerTest extends TestCase
             ->assertOk();
     }
 
+    public function test_damaged_return_units_are_restocked_then_written_off(): void
+    {
+        InventoryStock::create(['warehouse_id' => $this->warehouse->id, 'product_variant_id' => $this->variant->id, 'physical_quantity' => 10, 'reserved_quantity' => 0]);
+        $order = $this->order(3);
+        app(ReserveStockForOrderAction::class)($order);
+        app(CommitStockReservationAction::class)($order);
+        $order->update(['status' => Order::STATUS_DELIVERED]);
+        $line = $order->items()->first();
+
+        $this->actingAsStaffWith(['orders.view', 'orders.edit'])
+            ->post("/admin/orders/{$order->id}/return-items", ['items' => [$line->id => 3], 'damaged' => [$line->id => 2]])
+            ->assertSessionHasNoErrors();
+
+        // 7 after shipping, +3 returned, -2 damaged.
+        $this->assertSame(8, InventoryStock::query()->where('product_variant_id', $this->variant->id)->value('physical_quantity'));
+        $this->assertDatabaseHas('stock_movements', ['type' => 'damaged', 'physical_change' => -2, 'order_id' => $order->id]);
+
+        $this->actingAsStaffWith(['inventory.view'])
+            ->get('/admin/analytics/stock-report')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('rows.data.0.damaged_qty', 2)
+                ->where('summary.damaged_units', 2));
+    }
+
+    public function test_staff_can_write_off_damaged_stock_but_not_reserved_units(): void
+    {
+        InventoryStock::create(['warehouse_id' => $this->warehouse->id, 'product_variant_id' => $this->variant->id, 'physical_quantity' => 5, 'reserved_quantity' => 3]);
+        $payload = ['variant_id' => $this->variant->id, 'warehouse_id' => $this->warehouse->id, 'note' => 'Water damage'];
+
+        $staff = $this->actingAsStaffWith(['inventory.view', 'inventory.adjust']);
+
+        $staff->post('/admin/analytics/stock-movements/damage', $payload + ['quantity' => 3])
+            ->assertSessionHasErrors('quantity');
+
+        $staff->post('/admin/analytics/stock-movements/damage', $payload + ['quantity' => 2])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(3, InventoryStock::query()->where('product_variant_id', $this->variant->id)->value('physical_quantity'));
+        $this->assertDatabaseHas('stock_movements', ['type' => 'damaged', 'physical_change' => -2, 'note' => 'Water damage']);
+
+        $this->actingAsStaffWith(['inventory.view'])
+            ->post('/admin/analytics/stock-movements/damage', $payload + ['quantity' => 1])
+            ->assertForbidden();
+    }
+
     public function test_movements_page_requires_inventory_permission(): void
     {
         $this->actingAsStaffWith(['orders.view'])

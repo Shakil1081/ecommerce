@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Admin\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Inventory\Actions\RecordDamagedStockAction;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Inventory\Models\Warehouse;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -40,6 +42,28 @@ class StockMovementAdminController extends Controller
             'types' => StockMovement::TYPES,
             'warehouses' => Warehouse::query()->orderByDesc('is_primary')->orderBy('name')->get(['id', 'name']),
         ]);
+    }
+
+    /**
+     * Write off damaged units of one variant in one warehouse.
+     */
+    public function recordDamage(Request $request, RecordDamagedStockAction $recordDamaged): RedirectResponse
+    {
+        $validated = $request->validate([
+            'variant_id' => ['required', 'string', 'exists:product_variants,id'],
+            'warehouse_id' => ['required', 'integer', 'exists:warehouses,id'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $recordDamaged(
+            (int) $validated['warehouse_id'],
+            $validated['variant_id'],
+            (int) $validated['quantity'],
+            $validated['note'] ?? null,
+        );
+
+        return back()->with('success', "{$validated['quantity']} unit(s) written off as damaged.");
     }
 
     public function export(Request $request): StreamedResponse
